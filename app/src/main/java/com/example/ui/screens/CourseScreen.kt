@@ -102,10 +102,12 @@ fun CourseScreen(
     onOpenFinalExam: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val nextLesson = uiState.modules
-        .flatMap { it.lessons }
-        .firstOrNull { it.id !in uiState.completedLessonIds }
-        ?: uiState.modules.first().lessons.first()
+    val nextLesson = uiState.modules.flatMap { mod ->
+        mod.lessons.filterIndexed { idx, lesson ->
+            val unlocked = idx == 0 || mod.lessons[idx - 1].id in uiState.completedLessonIds || lesson.id in uiState.completedLessonIds
+            unlocked && lesson.id !in uiState.completedLessonIds
+        }
+    }.firstOrNull() ?: uiState.modules.first().lessons.first()
 
     Box(
         modifier = modifier
@@ -180,6 +182,8 @@ fun CourseScreen(
                 ModuleAccordionCard(
                     module = module,
                     completedLessonIds = uiState.completedLessonIds,
+                    validatedLabLessonIds = uiState.validatedLabLessonIds,
+                    passedQuizLessonIds = uiState.passedQuizLessonIds,
                     initiallyExpanded = module.lessons.any { it.id == nextLesson.id },
                     simulatorButton = simAction,
                     onLessonClick = onOpenLesson
@@ -613,6 +617,8 @@ private fun SimulatorShortcutPill(
 private fun ModuleAccordionCard(
     module: CourseModule,
     completedLessonIds: Set<String>,
+    validatedLabLessonIds: Set<String>,
+    passedQuizLessonIds: Set<String>,
     initiallyExpanded: Boolean,
     simulatorButton: Pair<String, () -> Unit>?,
     onLessonClick: (String) -> Unit
@@ -685,10 +691,17 @@ private fun ModuleAccordionCard(
                 modifier = Modifier.padding(top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                module.lessons.forEach { lesson ->
+                module.lessons.forEachIndexed { idx, lesson ->
+                    val isCompleted = lesson.id in completedLessonIds
+                    val isUnlocked = idx == 0 ||
+                        module.lessons[idx - 1].id in completedLessonIds ||
+                        isCompleted
                     LessonRowItem(
                         lesson = lesson,
-                        isCompleted = lesson.id in completedLessonIds,
+                        isCompleted = isCompleted,
+                        isUnlocked = isUnlocked,
+                        isLabValidated = lesson.id in validatedLabLessonIds,
+                        isQuizPassed = lesson.id in passedQuizLessonIds,
                         onClick = { onLessonClick(lesson.id) }
                     )
                 }
@@ -715,6 +728,9 @@ private fun ModuleAccordionCard(
 private fun LessonRowItem(
     lesson: CourseLesson,
     isCompleted: Boolean,
+    isUnlocked: Boolean,
+    isLabValidated: Boolean,
+    isQuizPassed: Boolean,
     onClick: () -> Unit
 ) {
     Surface(
@@ -722,13 +738,17 @@ private fun LessonRowItem(
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = isUnlocked, onClick = onClick)
             .testTag("lesson_item_${lesson.id}"),
         shape = RoundedCornerShape(12.dp),
-        color = CyberSurfaceElevated,
+        color = if (isUnlocked) CyberSurfaceElevated else CyberSurface,
         border = BorderStroke(
             1.dp,
-            if (isCompleted) CyberGreen.copy(alpha = 0.4f) else CyberBorder
+            when {
+                isCompleted -> CyberGreen.copy(alpha = 0.45f)
+                isUnlocked -> CyberBorder
+                else -> CyberBorder.copy(alpha = 0.45f)
+            }
         )
     ) {
         Row(
@@ -736,9 +756,21 @@ private fun LessonRowItem(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = if (isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                contentDescription = if (isCompleted) "Lección completada" else "Lección pendiente",
-                tint = if (isCompleted) CyberGreen else CyberCyan,
+                imageVector = when {
+                    isCompleted -> Icons.Default.CheckCircle
+                    isUnlocked -> Icons.Default.RadioButtonUnchecked
+                    else -> Icons.Default.Lock
+                },
+                contentDescription = when {
+                    isCompleted -> "Lección completada"
+                    isUnlocked -> "Lección disponible"
+                    else -> "Lección bloqueada"
+                },
+                tint = when {
+                    isCompleted -> CyberGreen
+                    isUnlocked -> CyberCyan
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
                 modifier = Modifier.size(22.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -746,19 +778,26 @@ private fun LessonRowItem(
                 Text(
                     text = "${lesson.order}. ${lesson.title}",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = if (isUnlocked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                val subtitle = when {
+                    isCompleted -> "${lesson.durationMinutes} min · Lab ✓ · Examen 4/5 ✓ · +150 XP"
+                    isUnlocked -> "${lesson.durationMinutes} min · Lab ${if (isLabValidated) "✓" else "○"} · Examen ${if (isQuizPassed) "✓" else "○"}"
+                    else -> "Bloqueada · Completa la clase anterior (Lab + 4/5)"
+                }
                 Text(
-                    text = "${lesson.durationMinutes} min · +100 XP",
+                    text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (isCompleted) CyberGreen else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (isUnlocked) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

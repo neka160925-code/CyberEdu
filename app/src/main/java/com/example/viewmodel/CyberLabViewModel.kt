@@ -14,13 +14,17 @@ import com.example.data.FinalExamQuestion
 import com.example.data.ForensicCase
 import com.example.data.PersistedCyberState
 import com.example.data.SimulatedTerminalEngine
+import com.example.model.ActiveLessonLab
 import com.example.model.AiChallenge
 import com.example.model.ChallengeEvaluation
 import com.example.model.CheatSheetItem
+import com.example.model.CourseLesson
 import com.example.model.CourseModule
 import com.example.model.CyberBadge
 import com.example.model.CyberRankInfo
+import com.example.model.LabValidationRule
 import com.example.model.MentorMessage
+import com.example.model.PracticeTarget
 import com.example.model.PythonTemplate
 import com.example.model.RouterLabState
 import com.example.model.TerminalEntry
@@ -67,10 +71,34 @@ sealed interface ChallengeUiState {
     data class Error(val message: String) : ChallengeUiState
 }
 
+object LabValidationEvaluator {
+    fun evaluate(
+        rule: LabValidationRule,
+        userInput: String,
+        output: String,
+        hasError: Boolean
+    ): Boolean {
+        if (hasError || output.isBlank()) return false
+        val requiredFragment = rule.requiredInputFragment
+        if (!requiredFragment.isNullOrBlank() && !userInput.contains(requiredFragment, ignoreCase = true)) {
+            return false
+        }
+        if (rule.expectedKeywordsInOutput.isEmpty()) return true
+        return if (rule.requireAnyKeyword) {
+            rule.expectedKeywordsInOutput.any { keyword -> output.contains(keyword, ignoreCase = true) }
+        } else {
+            rule.expectedKeywordsInOutput.all { keyword -> output.contains(keyword, ignoreCase = true) }
+        }
+    }
+}
+
 data class CyberLabUiState(
     val modules: List<CourseModule> = CyberCourseRepository.getModules(),
     val cheatSheetItems: List<CheatSheetItem> = CyberAdvancedModules.getCheatSheetItems(),
     val completedLessonIds: Set<String> = emptySet(),
+    val validatedLabLessonIds: Set<String> = emptySet(),
+    val passedQuizLessonIds: Set<String> = emptySet(),
+    val activeLessonLab: ActiveLessonLab? = null,
     val xpPoints: Int = 0,
     val awardedXpKeys: Set<String> = emptySet(),
     val solvedChallengesCount: Int = 0,
@@ -184,8 +212,14 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
         )
 
         _uiState.update { current ->
+            val syncedActiveLab = current.activeLessonLab?.let { lab ->
+                if (lab.lessonId in saved.validatedLabLessonIds) lab.copy(isValidated = true) else lab
+            }
             current.copy(
                 completedLessonIds = saved.completedLessonIds,
+                validatedLabLessonIds = saved.validatedLabLessonIds,
+                passedQuizLessonIds = saved.passedQuizLessonIds,
+                activeLessonLab = syncedActiveLab,
                 xpPoints = saved.xpPoints,
                 awardedXpKeys = saved.awardedXpKeys,
                 solvedChallengesCount = saved.solvedChallengesCount,
@@ -254,6 +288,63 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
     }
 
     // --- Course & Simulators Actions ---
+    fun startLessonLab(lesson: CourseLesson) {
+        val practice = lesson.practice
+        val alreadyValidated = lesson.id in _uiState.value.validatedLabLessonIds
+        val activeLab = ActiveLessonLab(
+            lessonId = lesson.id,
+            lessonTitle = lesson.title,
+            targetTab = practice.targetTab,
+            objective = practice.objective,
+            validationRule = practice.validationRule,
+            isValidated = alreadyValidated
+        )
+        when (practice.targetTab) {
+            PracticeTarget.TERMINAL -> {
+                _uiState.update {
+                    it.copy(
+                        activeLessonLab = activeLab,
+                        consoleMode = ConsoleMode.TERMINAL,
+                        pendingTerminalCommand = practice.payload
+                    )
+                }
+            }
+            PracticeTarget.PYTHON -> {
+                _uiState.update {
+                    it.copy(
+                        activeLessonLab = activeLab,
+                        consoleMode = ConsoleMode.PYTHON,
+                        pythonCode = practice.payload,
+                        pythonHasError = false,
+                        pythonOutput = "Escenario cargado para '${lesson.title}'. Revisa el código y pulsa 'Ejecutar Python' para validar."
+                    )
+                }
+                viewModelScope.launch {
+                    prefsRepo.savePythonCode(practice.payload)
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    fun clearActiveLessonLab() {
+        _uiState.update { it.copy(activeLessonLab = null) }
+    }
+
+    fun consumePendingTerminalCommand() {
+        _uiState.update { it.copy(pendingTerminalCommand = "") }
+    }
+
+    fun recordLessonQuizPassed(lessonId: String) {
+        viewModelScope.launch {
+            val outcome = prefsRepo.markLessonQuizPassed(lessonId)
+            when {
+                outcome.lessonJustCompleted -> showXpNotice("+${outcome.xpEarned} XP · ¡Clase completada al 100%!")
+                outcome.xpEarned > 0 -> showXpNotice("+${outcome.xpEarned} XP · ¡Evaluación aprobada! Completa el Lab en consola.")
+            }
+        }
+    }
+
     fun markLessonCompleted(lessonId: String) {
         viewModelScope.launch {
             val newlyAwarded = prefsRepo.markLessonCompleted(lessonId)
@@ -450,6 +541,31 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
         if (result.triggeredNetworkScan) {
             runLabNetworkScan()
         }
+
+        val activeLab = _uiState.value.activeLessonLab
+        if (activeLab != null && activeLab.targetTab == PracticeTarget.TERMINAL) {
+            val passed = LabValidationEvaluator.evaluate(
+                rule = activeLab.validationRule,
+                userInput = trimmed,
+                output = result.output,
+                hasError = result.isError
+            )
+            if (passed) {
+                _uiState.update { current ->
+                    current.copy(
+                        activeLessonLab = current.activeLessonLab?.copy(isValidated = true)
+                    )
+                }
+                viewModelScope.launch {
+                    val outcome = prefsRepo.markLessonLabValidated(activeLab.lessonId)
+                    when {
+                        outcome.lessonJustCompleted -> showXpNotice("+${outcome.xpEarned} XP · ¡Clase completada al 100%!")
+                        outcome.xpEarned > 0 -> showXpNotice("+${outcome.xpEarned} XP · ${activeLab.validationRule.successMessage}")
+                        else -> showXpNotice(activeLab.validationRule.successMessage)
+                    }
+                }
+            }
+        }
     }
 
     // --- Python Skulpt Actions ---
@@ -500,12 +616,41 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun onPythonFinished() {
+        var finalOutput = ""
+        var codeUsed = ""
+        var hasError = false
         _uiState.update {
-            val finalOutput = it.pythonOutput.ifBlank { "(El script terminó sin imprimir texto en consola)" }
+            finalOutput = it.pythonOutput.ifBlank { "(El script terminó sin imprimir texto en consola)" }
+            codeUsed = it.pythonCode
+            hasError = it.pythonHasError
             it.copy(
                 isPythonRunning = false,
                 pythonOutput = finalOutput
             )
+        }
+        val activeLab = _uiState.value.activeLessonLab
+        if (activeLab != null && activeLab.targetTab == PracticeTarget.PYTHON) {
+            val passed = LabValidationEvaluator.evaluate(
+                rule = activeLab.validationRule,
+                userInput = codeUsed,
+                output = finalOutput,
+                hasError = hasError
+            )
+            if (passed) {
+                _uiState.update { current ->
+                    current.copy(
+                        activeLessonLab = current.activeLessonLab?.copy(isValidated = true)
+                    )
+                }
+                viewModelScope.launch {
+                    val outcome = prefsRepo.markLessonLabValidated(activeLab.lessonId)
+                    when {
+                        outcome.lessonJustCompleted -> showXpNotice("+${outcome.xpEarned} XP · ¡Clase completada al 100%!")
+                        outcome.xpEarned > 0 -> showXpNotice("+${outcome.xpEarned} XP · ${activeLab.validationRule.successMessage}")
+                        else -> showXpNotice(activeLab.validationRule.successMessage)
+                    }
+                }
+            }
         }
     }
 

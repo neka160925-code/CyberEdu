@@ -28,21 +28,85 @@ object SimulatedTerminalEngine {
             "help", "ayuda" -> TerminalCommandResult(
                 output = """
                 Comandos disponibles en el laboratorio CasaLab_WiFi:
-                  ifconfig              Muestra tu interfaz Wi-Fi e IP local
-                  ping <ip>             Verifica conectividad (ej. ping 192.168.1.254)
+                  ifconfig / ip         Muestra tu interfaz Wi-Fi, IP local y subred
+                  ping <ip>             Verifica conectividad ICMP (ej. ping 192.168.1.254)
+                  traceroute <destino>  Muestra saltos de red hasta el gateway o Internet
                   arp -a                Lista IPs y direcciones MAC en la red local
+                  ss -tulnp / netstat   Muestra puertos y sockets abiertos localmente
                   nmap 192.168.1.0/24   Escanea todos los dispositivos de la red
                   nmap -sV <ip>         Inspecciona puertos y servicios de una IP
-                  nslookup <dominio>    Consulta DNS al módem (ej. nslookup casita.local)
-                  curl 192.168.1.254    Analiza cabeceras del panel del módem
-                  whoami / ls / pwd     Comandos básicos de Linux
+                  nslookup / dig <dom>  Consulta resolución DNS al módem (puerto 53)
+                  curl 192.168.1.254    Analiza cabeceras HTTP del panel del módem
+                  tcpdump               Captura paquetes simulados HTTP vs HTTPS
+                  iptables -L           Muestra reglas de Firewall simuladas
+                  ls / cat <archivo>    Lista e inspecciona logs y archivos locales
+                  grep <patrón> <arch>  Filtra líneas sospechosas en archivos de log
+                  sha256sum <archivo>   Calcula huella SHA-256 de un archivo del lab
+                  exiftool <imagen>     Inspecciona metadatos EXIF y GPS simulados
                   clear                 Limpia la pantalla de la terminal
                 """.trimIndent()
             )
 
             "whoami" -> TerminalCommandResult("estudiante_etico")
             "pwd" -> TerminalCommandResult("/home/estudiante_etico/cyberlab")
-            "ls" -> TerminalCommandResult("notas_auditoria.txt   escaner_puertos.py   validador_claves.py")
+            "ls" -> TerminalCommandResult("auth.log   router_config.cfg   foto_casa.jpg   notas_auditoria.txt")
+
+            "cat" -> {
+                val file = args.firstOrNull()?.lowercase().orEmpty()
+                when (file) {
+                    "auth.log" -> TerminalCommandResult(
+                        """
+                        2026-12-05 10:01:02 sshd[412]: Accepted key for estudiante from 192.168.1.10
+                        2026-12-05 10:02:11 httpd[80]: FAIL login admin from 192.168.1.88
+                        2026-12-05 10:02:13 httpd[80]: FAIL login root from 192.168.1.88
+                        2026-12-05 10:02:15 httpd[80]: FAIL login admin from 192.168.1.88
+                        2026-12-05 10:04:00 sshd[419]: Accepted key for ana from 192.168.1.15
+                        """.trimIndent()
+                    )
+                    "router_config.cfg" -> TerminalCommandResult(
+                        """
+                        ssid=${labState.ssid}
+                        gateway=${labState.gatewayIp}
+                        encryption=${labState.encryption.name}
+                        wps=${labState.wpsEnabled}
+                        firewall_spi=${labState.firewallEnabled}
+                        remote_wan_8080=${labState.remoteWanEnabled}
+                        """.trimIndent()
+                    )
+                    "notas_auditoria.txt" -> TerminalCommandResult(
+                        "Objetivo autorizado: 192.168.1.0/24 (CasaLab_WiFi). Verificar puertos 23, 8080 y 4444."
+                    )
+                    else -> TerminalCommandResult(
+                        "cat: archivo '$file' no encontrado. Usa 'ls' para ver archivos (ej. cat auth.log).",
+                        isError = true
+                    )
+                }
+            }
+
+            "grep" -> {
+                if (args.size < 2) {
+                    TerminalCommandResult("Uso: grep <patrón> <archivo> (ej. grep FAIL auth.log)", isError = true)
+                } else {
+                    val pattern = args[0].replace("\"", "").replace("'", "")
+                    val file = args.last().lowercase()
+                    if (file == "auth.log") {
+                        val lines = listOf(
+                            "2026-12-05 10:01:02 sshd[412]: Accepted key for estudiante from 192.168.1.10",
+                            "2026-12-05 10:02:11 httpd[80]: FAIL login admin from 192.168.1.88",
+                            "2026-12-05 10:02:13 httpd[80]: FAIL login root from 192.168.1.88",
+                            "2026-12-05 10:02:15 httpd[80]: FAIL login admin from 192.168.1.88",
+                            "2026-12-05 10:04:00 sshd[419]: Accepted key for ana from 192.168.1.15"
+                        ).filter { it.contains(pattern, ignoreCase = true) }
+                        if (lines.isEmpty()) {
+                            TerminalCommandResult("(Sin coincidencias para '$pattern' en auth.log)")
+                        } else {
+                            TerminalCommandResult(lines.joinToString("\n"))
+                        }
+                    } else {
+                        TerminalCommandResult("grep: '$file' no encontrado. Prueba 'grep FAIL auth.log'.", isError = true)
+                    }
+                }
+            }
 
             "ifconfig", "ip" -> TerminalCommandResult(
                 output = """
@@ -53,6 +117,77 @@ object SimulatedTerminalEngine {
                         Cifrado actual: ${labState.encryption.displayName}
                 """.trimIndent()
             )
+
+            "traceroute" -> {
+                val target = args.firstOrNull() ?: "8.8.8.8"
+                TerminalCommandResult(
+                    """
+                    traceroute hacia $target, 30 saltos máx:
+                     1  CasaLab-Gateway (192.168.1.254)  1.8 ms  1.6 ms  1.7 ms
+                     2  isp-nodo-regional.net (10.40.0.1)  9.4 ms  9.1 ms  9.3 ms
+                     3  backbone-core.net (172.16.20.4)   18.2 ms 17.9 ms 18.0 ms
+                     4  $target                           24.5 ms 24.1 ms 24.3 ms
+                    """.trimIndent()
+                )
+            }
+
+            "ss", "netstat" -> TerminalCommandResult(
+                """
+                Netid  State   Local Address:Port      Peer Address:Port   Proceso
+                tcp    LISTEN  192.168.1.10:22         0.0.0.0:*           sshd (OpenSSH)
+                tcp    ESTAB   192.168.1.10:51422      192.168.1.254:443   https-client
+                udp    UNCONN  192.168.1.10:68         192.168.1.254:67    dhclient
+                """.trimIndent()
+            )
+
+            "tcpdump" -> TerminalCommandResult(
+                """
+                tcpdump: escuchando en wlan0 (captura simulada de laboratorio)...
+                10:12:01.104 IP 192.168.1.10.50214 > 192.168.1.254.80: HTTP POST /login -> [TEXTO PLANO] user=admin&pass=admin
+                10:12:02.418 IP 192.168.1.10.50218 > 93.184.216.34.443: TLSv1.3 Application Data -> [CIFRADO AES-GCM]
+                10:12:03.009 IP 192.168.1.88.49102 > 192.168.1.45.23: Telnet SYN [ALERTA PUERTO 23]
+                """.trimIndent()
+            )
+
+            "iptables" -> {
+                val policy = if (labState.firewallEnabled) "DROP (Bloqueo por defecto)" else "ACCEPT (Permisivo - Riesgo)"
+                TerminalCommandResult(
+                    """
+                    Chain INPUT (policy $policy)
+                    target     prot opt source               destination
+                    ACCEPT     all  --  192.168.1.0/24       0.0.0.0/0    /* Red LAN local */
+                    DROP       tcp  --  0.0.0.0/0            0.0.0.0/0    tcp dpt:23 /* Bloquear Telnet */
+                    ${if (!labState.remoteWanEnabled) "DROP       tcp  --  !192.168.1.0/24      0.0.0.0/0    tcp dpt:8080 /* WAN Admin cerrada */" else "ACCEPT     tcp  --  0.0.0.0/0            0.0.0.0/0    tcp dpt:8080 /* ALERTA WAN ABIERTA */"}
+                    """.trimIndent()
+                )
+            }
+
+            "sha256sum" -> {
+                val file = args.firstOrNull()?.lowercase() ?: "router_config.cfg"
+                if (file == "router_config.cfg") {
+                    TerminalCommandResult("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  router_config.cfg")
+                } else {
+                    TerminalCommandResult("9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  $file")
+                }
+            }
+
+            "exiftool" -> {
+                val file = args.firstOrNull()?.lowercase() ?: "foto_casa.jpg"
+                if (file.contains("foto")) {
+                    TerminalCommandResult(
+                        """
+                        File Name                       : $file
+                        Camera Model Name               : Pixel 8 Pro
+                        Create Date                     : 2026:12:04 18:42:10
+                        GPS Latitude                    : 19 deg 25' 57.36" N
+                        GPS Longitude                   : 99 deg 7' 59.52" W
+                        [ADVERTENCIA] Coordenadas GPS exactas detectadas en metadatos EXIF.
+                        """.trimIndent()
+                    )
+                } else {
+                    TerminalCommandResult("File Name: $file | GPS: Sin datos | Software: CleanStrip")
+                }
+            }
 
             "ping" -> {
                 val target = args.firstOrNull()
@@ -98,8 +233,8 @@ object SimulatedTerminalEngine {
 
             "nmap" -> handleNmap(args, labState)
 
-            "nslookup" -> {
-                val domain = args.firstOrNull()?.lowercase() ?: "casita.local"
+            "nslookup", "dig" -> {
+                val domain = args.firstOrNull { !it.startsWith("@") }?.lowercase() ?: "casita.local"
                 val resolvedIp = when (domain) {
                     "casita.local", "router.local", "gateway.local" -> labState.gatewayIp
                     "camara.local" -> "192.168.1.45"
@@ -119,7 +254,7 @@ object SimulatedTerminalEngine {
             }
 
             "curl" -> {
-                val target = args.firstOrNull() ?: labState.gatewayIp
+                val target = args.firstOrNull { !it.startsWith("-") } ?: labState.gatewayIp
                 if (target.contains(labState.gatewayIp)) {
                     val wanNote = if (labState.remoteWanEnabled) {
                         "ADVERTENCIA: Administración remota WAN activa en puerto 8080"

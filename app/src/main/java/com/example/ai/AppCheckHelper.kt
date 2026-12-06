@@ -44,6 +44,9 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             )
             Log.d(TAG, "DebugAppCheckProviderFactory installed.")
         } else {
+            // Release: PlayIntegrityAppCheckProviderFactory is intentionally NOT initialized so
+            // sideloaded APKs outside Google Play Store do not fail attestation with HTTP 403.
+            // Use RecaptchaAppCheckProviderFactory only if recaptcha_site_key is explicitly provided.
             val resId = context.resources.getIdentifier(
                 RECAPTCHA_SITE_KEY_RES,
                 "string",
@@ -57,10 +60,10 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     )
                     Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
                 } else {
-                    Log.e(TAG, "recaptcha_site_key resource string is blank.")
+                    Log.i(TAG, "recaptcha_site_key is blank; skipping mandatory App Check provider in sideloaded release.")
                 }
             } else {
-                Log.e(TAG, "recaptcha_site_key string resource not found in package.")
+                Log.i(TAG, "No recaptcha_site_key configured; running without PlayIntegrityAppCheckProviderFactory.")
             }
         }
     } catch (e: Exception) {

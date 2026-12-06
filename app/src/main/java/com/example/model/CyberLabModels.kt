@@ -11,17 +11,42 @@ enum class ModuleCategory(val label: String) {
     BLUE_TEAM("Blue Team Python")
 }
 
-data class LessonQuiz(
+data class LessonQuizQuestion(
     val question: String,
     val options: List<String>,
     val correctIndex: Int,
-    val explanation: String
+    val optionExplanations: List<String>
+)
+
+data class RealWorldCaseStudy(
+    val title: String,
+    val incidentScenario: String,
+    val impact: String,
+    val defenseSteps: List<String>
+)
+
+data class LabValidationRule(
+    val expectedKeywordsInOutput: List<String>,
+    val requireAnyKeyword: Boolean = false,
+    val requiredInputFragment: String? = null,
+    val successMessage: String
 )
 
 data class LessonPractice(
-    val label: String,
+    val label: String = "Ir al Laboratorio de esta Clase",
     val targetTab: PracticeTarget,
-    val payload: String
+    val payload: String,
+    val objective: String,
+    val validationRule: LabValidationRule
+)
+
+data class ActiveLessonLab(
+    val lessonId: String,
+    val lessonTitle: String,
+    val targetTab: PracticeTarget,
+    val objective: String,
+    val validationRule: LabValidationRule,
+    val isValidated: Boolean = false
 )
 
 enum class PracticeTarget {
@@ -40,10 +65,14 @@ data class CourseLesson(
     val durationMinutes: Int,
     val analogy: String,
     val explanation: String,
+    val diagram: String,
     val keyTerms: List<Pair<String, String>>,
     val codeOrCommandExample: String,
-    val practice: LessonPractice?,
-    val quiz: LessonQuiz,
+    val lineByLineBreakdown: List<Pair<String, String>>,
+    val caseStudy: RealWorldCaseStudy,
+    val practice: LessonPractice,
+    val simulatorShortcut: Pair<String, PracticeTarget>? = null,
+    val quizzes: List<LessonQuizQuestion>,
     val mentorPrompt: String
 )
 

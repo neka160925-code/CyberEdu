@@ -36,9 +36,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Terminal
@@ -81,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
+import com.example.model.ActiveLessonLab
 import com.example.model.PracticeTarget
 import com.example.model.PythonTemplate
 import com.example.ui.components.StatusBadge
@@ -206,6 +210,7 @@ fun ConsoleScreen(
     uiState: CyberLabUiState,
     onSelectMode: (ConsoleMode) -> Unit,
     onExecuteTerminal: (String) -> Unit,
+    onConsumePendingTerminalCommand: () -> Unit,
     onUpdatePythonCode: (String) -> Unit,
     onSelectTemplate: (PythonTemplate) -> Unit,
     onPythonRunStarted: () -> Unit,
@@ -214,6 +219,8 @@ fun ConsoleScreen(
     onPythonFinished: () -> Unit,
     onAskMentorReviewPython: () -> Unit,
     onTryCheatSheetInConsole: (PracticeTarget, String) -> Unit,
+    onBackToActiveLesson: (String) -> Unit,
+    onDismissActiveLessonLab: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
@@ -319,12 +326,23 @@ fun ConsoleScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val activeLab = uiState.activeLessonLab
+            if (activeLab != null && uiState.consoleMode != ConsoleMode.GUIDE) {
+                ActiveLessonLabBanner(
+                    activeLab = activeLab,
+                    onBackToLesson = { onBackToActiveLesson(activeLab.lessonId) },
+                    onDismiss = onDismissActiveLessonLab
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
 
             when (uiState.consoleMode) {
                 ConsoleMode.TERMINAL -> SimulatedTerminalPane(
                     uiState = uiState,
                     onExecuteCommand = onExecuteTerminal,
+                    onConsumePendingCommand = onConsumePendingTerminalCommand,
                     modifier = Modifier.weight(1f)
                 )
                 ConsoleMode.PYTHON -> PythonRunnerPane(
@@ -404,9 +422,94 @@ private fun KeyboardAccessoryBar(
 }
 
 @Composable
+private fun ActiveLessonLabBanner(
+    activeLab: ActiveLessonLab,
+    onBackToLesson: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val accent = if (activeLab.isValidated) CyberGreen else CyberCyan
+    val container = if (activeLab.isValidated) CyberGreenContainer.copy(alpha = 0.55f) else CyberCyanContainer.copy(alpha = 0.45f)
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("active_lesson_lab_banner"),
+        shape = RoundedCornerShape(14.dp),
+        color = container,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.65f))
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (activeLab.isValidated) Icons.Default.CheckCircle else Icons.Default.Terminal,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (activeLab.isValidated) "PRÁCTICA VALIDADA · +50 XP" else "MISIÓN DE CLASE",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = accent
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Cerrar objetivo de clase",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            Text(
+                text = activeLab.lessonTitle,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = if (activeLab.isValidated) activeLab.validationRule.successMessage else "Objetivo: ${activeLab.objective}",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (activeLab.isValidated) CyberGreen else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = onBackToLesson,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("back_to_active_lesson_button"),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.7f))
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (activeLab.isValidated) "Volver a la Clase y Hacer Evaluación" else "Volver a la Clase",
+                    color = accent,
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun SimulatedTerminalPane(
     uiState: CyberLabUiState,
     onExecuteCommand: (String) -> Unit,
+    onConsumePendingCommand: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var commandFieldValue by remember { mutableStateOf(TextFieldValue("")) }
@@ -418,11 +521,20 @@ private fun SimulatedTerminalPane(
             "ifconfig",
             "arp -a",
             "ping 192.168.1.254",
+            "ss -tuln",
             "curl 192.168.1.254",
-            "nslookup casita.local",
+            "grep FAIL auth.log",
             "help",
             "clear"
         )
+    }
+
+    LaunchedEffect(uiState.pendingTerminalCommand) {
+        if (uiState.pendingTerminalCommand.isNotBlank()) {
+            val cmd = uiState.pendingTerminalCommand
+            commandFieldValue = TextFieldValue(cmd, TextRange(cmd.length))
+            onConsumePendingCommand()
+        }
     }
 
     LaunchedEffect(uiState.terminalHistory.size) {

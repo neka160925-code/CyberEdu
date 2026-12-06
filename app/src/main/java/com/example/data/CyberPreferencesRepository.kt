@@ -17,6 +17,8 @@ private val Context.cyberDataStore: DataStore<Preferences> by preferencesDataSto
 
 data class PersistedCyberState(
     val completedLessonIds: Set<String> = emptySet(),
+    val validatedLabLessonIds: Set<String> = emptySet(),
+    val passedQuizLessonIds: Set<String> = emptySet(),
     val xpPoints: Int = 0,
     val awardedXpKeys: Set<String> = emptySet(),
     val solvedChallengesCount: Int = 0,
@@ -43,6 +45,8 @@ class CyberPreferencesRepository(private val context: Context) {
 
     private object Keys {
         val COMPLETED_LESSONS = stringSetPreferencesKey("completed_lessons")
+        val VALIDATED_LAB_LESSONS = stringSetPreferencesKey("validated_lab_lessons")
+        val PASSED_QUIZ_LESSONS = stringSetPreferencesKey("passed_quiz_lessons")
         val XP_POINTS = intPreferencesKey("xp_points")
         val AWARDED_XP_KEYS = stringSetPreferencesKey("awarded_xp_keys")
         val SOLVED_CHALLENGES_COUNT = intPreferencesKey("solved_challenges_count")
@@ -70,6 +74,8 @@ class CyberPreferencesRepository(private val context: Context) {
         val encryption = WifiEncryption.entries.find { it.name == encName } ?: WifiEncryption.WEP
         PersistedCyberState(
             completedLessonIds = prefs[Keys.COMPLETED_LESSONS] ?: emptySet(),
+            validatedLabLessonIds = prefs[Keys.VALIDATED_LAB_LESSONS] ?: emptySet(),
+            passedQuizLessonIds = prefs[Keys.PASSED_QUIZ_LESSONS] ?: emptySet(),
             xpPoints = prefs[Keys.XP_POINTS] ?: 0,
             awardedXpKeys = prefs[Keys.AWARDED_XP_KEYS] ?: emptySet(),
             solvedChallengesCount = prefs[Keys.SOLVED_CHALLENGES_COUNT] ?: 0,
@@ -120,6 +126,87 @@ class CyberPreferencesRepository(private val context: Context) {
             }
         }
         return awarded
+    }
+
+    data class LessonMilestoneOutcome(
+        val xpEarned: Int,
+        val lessonJustCompleted: Boolean
+    )
+
+    suspend fun markLessonLabValidated(lessonId: String): LessonMilestoneOutcome {
+        var xpEarned = 0
+        var lessonJustCompleted = false
+        context.cyberDataStore.edit { prefs ->
+            val validatedLabs = prefs[Keys.VALIDATED_LAB_LESSONS] ?: emptySet()
+            if (lessonId !in validatedLabs) {
+                prefs[Keys.VALIDATED_LAB_LESSONS] = validatedLabs + lessonId
+            }
+
+            val awardedKeys = (prefs[Keys.AWARDED_XP_KEYS] ?: emptySet()).toMutableSet()
+            var xp = prefs[Keys.XP_POINTS] ?: 0
+
+            val labKey = "lab:$lessonId"
+            if (labKey !in awardedKeys) {
+                awardedKeys.add(labKey)
+                xp += 50
+                xpEarned += 50
+            }
+
+            val passedQuizzes = prefs[Keys.PASSED_QUIZ_LESSONS] ?: emptySet()
+            val completed = prefs[Keys.COMPLETED_LESSONS] ?: emptySet()
+            if (lessonId in passedQuizzes && lessonId !in completed) {
+                prefs[Keys.COMPLETED_LESSONS] = completed + lessonId
+                val lessonKey = "lesson:$lessonId"
+                if (lessonKey !in awardedKeys) {
+                    awardedKeys.add(lessonKey)
+                    xp += 50
+                    xpEarned += 50
+                }
+                lessonJustCompleted = true
+            }
+
+            prefs[Keys.AWARDED_XP_KEYS] = awardedKeys
+            prefs[Keys.XP_POINTS] = xp
+        }
+        return LessonMilestoneOutcome(xpEarned = xpEarned, lessonJustCompleted = lessonJustCompleted)
+    }
+
+    suspend fun markLessonQuizPassed(lessonId: String): LessonMilestoneOutcome {
+        var xpEarned = 0
+        var lessonJustCompleted = false
+        context.cyberDataStore.edit { prefs ->
+            val passedQuizzes = prefs[Keys.PASSED_QUIZ_LESSONS] ?: emptySet()
+            if (lessonId !in passedQuizzes) {
+                prefs[Keys.PASSED_QUIZ_LESSONS] = passedQuizzes + lessonId
+            }
+
+            val awardedKeys = (prefs[Keys.AWARDED_XP_KEYS] ?: emptySet()).toMutableSet()
+            var xp = prefs[Keys.XP_POINTS] ?: 0
+
+            val quizKey = "quiz:$lessonId"
+            if (quizKey !in awardedKeys) {
+                awardedKeys.add(quizKey)
+                xp += 50
+                xpEarned += 50
+            }
+
+            val validatedLabs = prefs[Keys.VALIDATED_LAB_LESSONS] ?: emptySet()
+            val completed = prefs[Keys.COMPLETED_LESSONS] ?: emptySet()
+            if (lessonId in validatedLabs && lessonId !in completed) {
+                prefs[Keys.COMPLETED_LESSONS] = completed + lessonId
+                val lessonKey = "lesson:$lessonId"
+                if (lessonKey !in awardedKeys) {
+                    awardedKeys.add(lessonKey)
+                    xp += 50
+                    xpEarned += 50
+                }
+                lessonJustCompleted = true
+            }
+
+            prefs[Keys.AWARDED_XP_KEYS] = awardedKeys
+            prefs[Keys.XP_POINTS] = xp
+        }
+        return LessonMilestoneOutcome(xpEarned = xpEarned, lessonJustCompleted = lessonJustCompleted)
     }
 
     suspend fun markLessonCompleted(lessonId: String): Boolean {

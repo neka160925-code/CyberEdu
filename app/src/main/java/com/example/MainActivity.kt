@@ -321,17 +321,32 @@ fun CyberLabApp(
                         val module = uiState.modules.firstOrNull { mod ->
                             mod.lessons.any { it.id == lessonId }
                         } ?: uiState.modules.first()
-                        val lesson = module.lessons.firstOrNull { it.id == lessonId }
-                            ?: module.lessons.first()
+                        val lessonIndex = module.lessons.indexOfFirst { it.id == lessonId }.coerceAtLeast(0)
+                        val lesson = module.lessons[lessonIndex]
+                        val nextLessonInModule = module.lessons.getOrNull(lessonIndex + 1)
 
                         LessonDetailScreen(
                             lesson = lesson,
                             moduleTitle = "Módulo ${module.number}: ${module.title}",
                             isCompleted = lesson.id in uiState.completedLessonIds,
+                            isLabValidated = lesson.id in uiState.validatedLabLessonIds,
+                            isQuizPassed = lesson.id in uiState.passedQuizLessonIds,
+                            hasNextLesson = nextLessonInModule != null,
                             onBack = { navController.popBackStack() },
-                            onCompleteLesson = { viewModel.markLessonCompleted(lesson.id) },
-                            onLaunchPractice = { target, payload ->
-                                handlePracticeLaunch(target, payload)
+                            onLaunchClassLab = { targetLesson ->
+                                viewModel.startLessonLab(targetLesson)
+                                navigateToTab(AppRoutes.CONSOLE)
+                            },
+                            onLaunchSimulator = { simTarget ->
+                                handlePracticeLaunch(simTarget, "")
+                            },
+                            onQuizPassed = { id -> viewModel.recordLessonQuizPassed(id) },
+                            onNextLesson = {
+                                if (nextLessonInModule != null) {
+                                    navController.navigate(AppRoutes.lessonDetail(nextLessonInModule.id)) {
+                                        popUpTo(AppRoutes.LESSON_DETAIL) { inclusive = true }
+                                    }
+                                }
                             },
                             onAskMentor = { prompt ->
                                 viewModel.sendMentorMessage(prompt)
@@ -370,6 +385,7 @@ fun CyberLabApp(
                             uiState = uiState,
                             onSelectMode = viewModel::setConsoleMode,
                             onExecuteTerminal = viewModel::executeTerminalCommand,
+                            onConsumePendingTerminalCommand = viewModel::consumePendingTerminalCommand,
                             onUpdatePythonCode = viewModel::updatePythonCode,
                             onSelectTemplate = viewModel::selectPythonTemplate,
                             onPythonRunStarted = viewModel::onPythonRunStarted,
@@ -382,7 +398,13 @@ fun CyberLabApp(
                             },
                             onTryCheatSheetInConsole = { target, payload ->
                                 handlePracticeLaunch(target, payload)
-                            }
+                            },
+                            onBackToActiveLesson = { activeLessonId ->
+                                navController.navigate(AppRoutes.lessonDetail(activeLessonId)) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onDismissActiveLessonLab = viewModel::clearActiveLessonLab
                         )
                     }
 
