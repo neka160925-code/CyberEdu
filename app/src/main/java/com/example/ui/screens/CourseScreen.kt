@@ -1,0 +1,775 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ImageSearch
+import androidx.compose.material.icons.filled.Lan
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Phishing
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Policy
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Router
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.model.CourseLesson
+import com.example.model.CourseModule
+import com.example.model.CyberBadge
+import com.example.model.ModuleCategory
+import com.example.ui.components.CyberCard
+import com.example.ui.components.StatusBadge
+import com.example.ui.theme.CyberAmber
+import com.example.ui.theme.CyberAmberContainer
+import com.example.ui.theme.CyberBackground
+import com.example.ui.theme.CyberBorder
+import com.example.ui.theme.CyberCyan
+import com.example.ui.theme.CyberCyanContainer
+import com.example.ui.theme.CyberGreen
+import com.example.ui.theme.CyberGreenContainer
+import com.example.ui.theme.CyberSurface
+import com.example.ui.theme.CyberSurfaceElevated
+import com.example.viewmodel.CyberLabUiState
+
+@Composable
+fun CourseScreen(
+    uiState: CyberLabUiState,
+    onOpenLesson: (String) -> Unit,
+    onOpenRouterLab: () -> Unit,
+    onOpenPhishingSim: () -> Unit,
+    onOpenWebSecSim: () -> Unit,
+    onOpenMetadataSim: () -> Unit,
+    onOpenForensicCases: () -> Unit,
+    onOpenFinalExam: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val nextLesson = uiState.modules
+        .flatMap { it.lessons }
+        .firstOrNull { it.id !in uiState.completedLessonIds }
+        ?: uiState.modules.first().lessons.first()
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(CyberBackground),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = 760.dp)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                HeroProgressBanner(
+                    uiState = uiState,
+                    nextLessonTitle = nextLesson.title,
+                    onContinueClick = { onOpenLesson(nextLesson.id) },
+                    onLabClick = onOpenRouterLab
+                )
+            }
+
+            item {
+                BadgesAndXpCard(
+                    uiState = uiState
+                )
+            }
+
+            item {
+                SimulatorsQuickLaunchRow(
+                    onOpenPhishingSim = onOpenPhishingSim,
+                    onOpenWebSecSim = onOpenWebSecSim,
+                    onOpenMetadataSim = onOpenMetadataSim
+                )
+            }
+
+            item {
+                ForensicAndExamSection(
+                    uiState = uiState,
+                    onOpenForensicCases = onOpenForensicCases,
+                    onOpenFinalExam = onOpenFinalExam
+                )
+            }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Plan de Estudios (${uiState.modules.size} Módulos)",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    StatusBadge(
+                        text = "${uiState.completedLessonsCount}/${uiState.totalLessonsCount} lecciones",
+                        accentColor = CyberCyan,
+                        containerColor = CyberCyanContainer
+                    )
+                }
+            }
+
+            items(uiState.modules, key = { it.id }) { module ->
+                val simAction: Pair<String, () -> Unit>? = when (module.category) {
+                    ModuleCategory.PHISHING -> "Abrir Simulador ¿Real o Phishing?" to onOpenPhishingSim
+                    ModuleCategory.WEB_SECURITY -> "Abrir Lab SQLi y XSS" to onOpenWebSecSim
+                    ModuleCategory.FORENSICS -> "Abrir Inspector EXIF y Estego" to onOpenMetadataSim
+                    else -> null
+                }
+                ModuleAccordionCard(
+                    module = module,
+                    completedLessonIds = uiState.completedLessonIds,
+                    initiallyExpanded = module.lessons.any { it.id == nextLesson.id },
+                    simulatorButton = simAction,
+                    onLessonClick = onOpenLesson
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroProgressBanner(
+    uiState: CyberLabUiState,
+    nextLessonTitle: String,
+    onContinueClick: () -> Unit,
+    onLabClick: () -> Unit
+) {
+    val rank = uiState.rankInfo
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = CyberSurface,
+        border = BorderStroke(1.dp, CyberGreen.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(160.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_cyberlab_hero),
+                    contentDescription = stringResource(id = R.string.cd_hero_banner),
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    CyberBackground.copy(alpha = 0.85f),
+                                    CyberSurface
+                                )
+                            )
+                        )
+                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatusBadge(
+                            text = "Nivel ${rank.level} · ${rank.title}",
+                            accentColor = CyberGreen,
+                            containerColor = CyberGreenContainer
+                        )
+                        StatusBadge(
+                            text = "${rank.currentXp} XP",
+                            accentColor = CyberAmber,
+                            containerColor = CyberAmberContainer
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "CyberLab AI",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "Ciberseguridad, Python y Hacking Ético desde Cero",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CyberCyan
+                    )
+                }
+            }
+
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Progreso a Nivel ${rank.level + 1}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${rank.currentXp} / ${rank.nextLevelXp} XP",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CyberGreen
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { rank.levelProgress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = CyberGreen,
+                    trackColor = CyberBorder
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = onContinueClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("continue_lesson_button"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = CyberGreen,
+                            contentColor = CyberBackground
+                        )
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Continuar", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Button(
+                        onClick = onLabClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("open_lab_shortcut_button"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = CyberCyanContainer,
+                            contentColor = CyberCyan
+                        ),
+                        border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.5f))
+                    ) {
+                        Icon(Icons.Default.Router, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Lab Módem", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Siguiente lección: $nextLessonTitle",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BadgesAndXpCard(uiState: CyberLabUiState) {
+    val unlockedCount = uiState.badges.count { it.unlocked }
+    CyberCard(borderColor = CyberAmber.copy(alpha = 0.35f)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = CyberAmber, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Medallas de Logro", style = MaterialTheme.typography.titleMedium)
+            }
+            StatusBadge(
+                text = "$unlockedCount/${uiState.badges.size}",
+                accentColor = CyberAmber,
+                containerColor = CyberAmberContainer
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            uiState.badges.forEach { badge ->
+                BadgeChipCard(badge = badge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BadgeChipCard(badge: CyberBadge) {
+    val accent = if (badge.unlocked) CyberGreen else MaterialTheme.colorScheme.onSurfaceVariant
+    val border = if (badge.unlocked) CyberGreen.copy(alpha = 0.6f) else CyberBorder
+    val bg = if (badge.unlocked) CyberGreenContainer.copy(alpha = 0.55f) else CyberSurfaceElevated
+
+    Surface(
+        modifier = Modifier
+            .width(156.dp)
+            .testTag("badge_${badge.id}"),
+        shape = RoundedCornerShape(12.dp),
+        color = bg,
+        border = BorderStroke(1.dp, border)
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (badge.unlocked) Icons.Default.EmojiEvents else Icons.Default.Lock,
+                    contentDescription = if (badge.unlocked) "Medalla desbloqueada" else "Medalla bloqueada",
+                    tint = accent,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = badge.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (badge.unlocked) CyberGreen else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = badge.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun SimulatorsQuickLaunchRow(
+    onOpenPhishingSim: () -> Unit,
+    onOpenWebSecSim: () -> Unit,
+    onOpenMetadataSim: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "Laboratorios Interactivos Extra",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SimulatorShortcutPill(
+                title = "¿Real o Phishing?",
+                subtitle = "Módulo 5 · +75 XP",
+                icon = Icons.Default.Phishing,
+                accent = CyberCyan,
+                testTag = "quick_sim_phishing",
+                onClick = onOpenPhishingSim
+            )
+            SimulatorShortcutPill(
+                title = "SQLi y XSS",
+                subtitle = "Módulo 6 · +75 XP",
+                icon = Icons.Default.BugReport,
+                accent = CyberGreen,
+                testTag = "quick_sim_websec",
+                onClick = onOpenWebSecSim
+            )
+            SimulatorShortcutPill(
+                title = "EXIF y Estego",
+                subtitle = "Módulo 7 · +75 XP",
+                icon = Icons.Default.ImageSearch,
+                accent = CyberAmber,
+                testTag = "quick_sim_metadata",
+                onClick = onOpenMetadataSim
+            )
+        }
+    }
+}
+
+@Composable
+private fun ForensicAndExamSection(
+    uiState: CyberLabUiState,
+    onOpenForensicCases: () -> Unit,
+    onOpenFinalExam: () -> Unit
+) {
+    val solvedCases = uiState.forensicCases.count { it.isSolved }
+    val totalCases = uiState.forensicCases.size
+    val checkedAndroid = uiState.checkedAndroidChecklistIds.size
+    val totalAndroid = uiState.androidChecklistItems.size
+    val completedModulesCount = uiState.modules.count { mod ->
+        mod.lessons.all { it.id in uiState.completedLessonIds }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        CyberCard(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onOpenForensicCases)
+                .testTag("open_forensic_cases_card"),
+            borderColor = CyberCyan.copy(alpha = 0.5f)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CyberCyanContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Policy,
+                        contentDescription = null,
+                        tint = CyberCyan,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Casos Prácticos Forenses y Android",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "$solvedCases/$totalCases casos resueltos · $checkedAndroid/$totalAndroid checklist Android",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CyberCyan
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Abrir Casos Prácticos",
+                    tint = CyberCyan
+                )
+            }
+        }
+
+        val examAccent = if (uiState.hasEarnedDiploma || uiState.allModulesCompleted) CyberGreen else CyberAmber
+        val examContainer = if (uiState.hasEarnedDiploma || uiState.allModulesCompleted) CyberGreenContainer else CyberAmberContainer
+        CyberCard(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onOpenFinalExam)
+                .testTag("open_final_exam_card"),
+            borderColor = examAccent.copy(alpha = 0.5f)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(examContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (uiState.hasEarnedDiploma) Icons.Default.Verified
+                        else if (uiState.allModulesCompleted) Icons.Default.School
+                        else Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = examAccent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Examen Final y Diploma Digital",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    val subtitle = when {
+                        uiState.hasEarnedDiploma -> "Diploma Listo · Folio ${uiState.certificateFolio} (${uiState.certificateScore}%)"
+                        uiState.allModulesCompleted -> "¡Desbloqueado! Aprueba con ≥80% para generar tu Diploma PNG"
+                        else -> "$completedModulesCount/${uiState.modules.size} módulos completados para desbloquear"
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = examAccent
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Abrir Examen Final",
+                    tint = examAccent
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SimulatorShortcutPill(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    accent: Color,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        shape = RoundedCornerShape(14.dp),
+        color = CyberSurface,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.5f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Column {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = accent)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModuleAccordionCard(
+    module: CourseModule,
+    completedLessonIds: Set<String>,
+    initiallyExpanded: Boolean,
+    simulatorButton: Pair<String, () -> Unit>?,
+    onLessonClick: (String) -> Unit
+) {
+    var expanded by rememberSaveable(module.id) { mutableStateOf(initiallyExpanded) }
+    val completedInModule = module.lessons.count { it.id in completedLessonIds }
+    val allDone = completedInModule == module.lessons.size
+    val accent = if (allDone) CyberGreen else CyberCyan
+
+    CyberCard(
+        borderColor = if (expanded) accent.copy(alpha = 0.5f) else CyberBorder,
+        containerColor = CyberSurface
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .clickable { expanded = !expanded }
+                .testTag("module_header_${module.id}"),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = moduleIcon(module.category),
+                    contentDescription = module.category.label,
+                    tint = accent,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "MÓDULO ${module.number} · ${module.category.label.uppercase()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent
+                )
+                Text(
+                    text = module.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = module.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = "$completedInModule/${module.lessons.size}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (allDone) CyberGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Contraer módulo" else "Expandir módulo",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        AnimatedVisibility(visible = expanded) {
+            Column(
+                modifier = Modifier.padding(top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                module.lessons.forEach { lesson ->
+                    LessonRowItem(
+                        lesson = lesson,
+                        isCompleted = lesson.id in completedLessonIds,
+                        onClick = { onLessonClick(lesson.id) }
+                    )
+                }
+                if (simulatorButton != null) {
+                    OutlinedButton(
+                        onClick = simulatorButton.second,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("module_sim_btn_${module.id}"),
+                        border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.6f))
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = CyberCyan, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(simulatorButton.first, color = CyberCyan)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LessonRowItem(
+    lesson: CourseLesson,
+    isCompleted: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .testTag("lesson_item_${lesson.id}"),
+        shape = RoundedCornerShape(12.dp),
+        color = CyberSurfaceElevated,
+        border = BorderStroke(
+            1.dp,
+            if (isCompleted) CyberGreen.copy(alpha = 0.4f) else CyberBorder
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                contentDescription = if (isCompleted) "Lección completada" else "Lección pendiente",
+                tint = if (isCompleted) CyberGreen else CyberCyan,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${lesson.order}. ${lesson.title}",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "${lesson.durationMinutes} min · +100 XP",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+private fun moduleIcon(category: ModuleCategory): ImageVector = when (category) {
+    ModuleCategory.NETWORKING -> Icons.Default.Lan
+    ModuleCategory.PYTHON -> Icons.Default.Code
+    ModuleCategory.AUDIT -> Icons.Default.Security
+    ModuleCategory.DEFENSE -> Icons.Default.Shield
+    ModuleCategory.PHISHING -> Icons.Default.Phishing
+    ModuleCategory.WEB_SECURITY -> Icons.Default.BugReport
+    ModuleCategory.FORENSICS -> Icons.Default.ImageSearch
+    ModuleCategory.BLUE_TEAM -> Icons.Default.Terminal
+}

@@ -1,0 +1,6 @@
+{
+  "name": "CyberLab AI",
+  "description": "Aplicación educativa de ciberseguridad y hacking ético desde cero con curso guiado, laboratorio virtual de módem, terminal Linux, consola Python y Mentor IA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

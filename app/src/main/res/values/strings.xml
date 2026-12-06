@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">CyberLab AI</string>
+    <string name="nav_course">Curso</string>
+    <string name="nav_lab">Lab</string>
+    <string name="nav_console">Consola</string>
+    <string name="nav_cheatsheet">Guía</string>
+    <string name="nav_tools">Tools</string>
+    <string name="nav_mentor">Mentor</string>
+    <string name="cd_hero_banner">Escudo de ciberseguridad protegiendo una red doméstica</string>
+    <string name="cd_router_banner">Módem Wi-Fi doméstico virtual conectado a dispositivos</string>
+    <string name="cd_back">Volver</string>
+    <string name="cd_send_message">Enviar consulta al Mentor IA</string>
+    <string name="cd_run_python">Ejecutar código Python</string>
+</resources>
