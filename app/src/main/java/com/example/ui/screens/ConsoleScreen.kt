@@ -1,12 +1,18 @@
 package com.example.ui.screens
 
 import android.annotation.SuppressLint
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.util.Log
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,12 +43,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Button
@@ -61,11 +70,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,6 +95,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
+import com.example.data.BeginnerAcademyRepository
+import com.example.data.GuidedStepItem
+import com.example.model.ActiveCtfMission
 import com.example.model.ActiveLessonLab
 import com.example.model.PracticeTarget
 import com.example.model.PythonTemplate
@@ -221,15 +235,29 @@ fun ConsoleScreen(
     onTryCheatSheetInConsole: (PracticeTarget, String) -> Unit,
     onBackToActiveLesson: (String) -> Unit,
     onDismissActiveLessonLab: () -> Unit,
+    onBackToCtfArena: () -> Unit = {},
+    onDismissActiveCtf: () -> Unit = {},
+    onAskMentorHelp: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var skulptReady by remember { mutableStateOf(false) }
+    var webViewGeneration by remember { mutableIntStateOf(0) }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            webViewRef?.destroy()
-            webViewRef = null
+    val latestOnOutput by rememberUpdatedState(onPythonOutput)
+    val latestOnError by rememberUpdatedState(onPythonError)
+    val latestOnFinished by rememberUpdatedState(onPythonFinished)
+
+    fun destroyWebViewSafely(wv: WebView?) {
+        if (wv == null) return
+        try {
+            wv.stopLoading()
+            wv.removeJavascriptInterface("AndroidPythonBridge")
+            (wv.parent as? ViewGroup)?.removeView(wv)
+            wv.loadUrl("about:blank")
+            wv.destroy()
+        } catch (e: Exception) {
+            Log.w("ConsoleScreen", "Error cleaning up Skulpt WebView", e)
         }
     }
 
@@ -239,36 +267,69 @@ fun ConsoleScreen(
             .background(CyberBackground),
         contentAlignment = Alignment.TopCenter
     ) {
-        // Offline Skulpt WebView engine (100% local in assets, zero network calls)
-        AndroidView(
-            modifier = Modifier
-                .size(1.dp)
-                .alpha(0f),
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    settings.javaScriptEnabled = true
-                    settings.allowFileAccess = true
-                    @Suppress("DEPRECATION")
-                    settings.allowFileAccessFromFileURLs = true
-                    settings.domStorageEnabled = true
-                    addJavascriptInterface(
-                        SkulptBridge(
-                            onOutputCallback = onPythonOutput,
-                            onErrorCallback = onPythonError,
-                            onFinishedCallback = onPythonFinished
-                        ),
-                        "AndroidPythonBridge"
-                    )
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            skulptReady = true
+        // Offline Skulpt WebView engine (mounted only when Python mode is active)
+        if (uiState.consoleMode == ConsoleMode.PYTHON) {
+            key(webViewGeneration) {
+                AndroidView(
+                    modifier = Modifier
+                        .size(1.dp)
+                        .alpha(0f),
+                    factory = { ctx ->
+                        skulptReady = false
+                        WebView(ctx).apply {
+                            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                            settings.javaScriptEnabled = true
+                            settings.allowFileAccess = true
+                            @Suppress("DEPRECATION")
+                            settings.allowFileAccessFromFileURLs = true
+                            settings.domStorageEnabled = true
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+                            }
+                            addJavascriptInterface(
+                                SkulptBridge(
+                                    onOutputCallback = { latestOnOutput(it) },
+                                    onErrorCallback = { latestOnError(it) },
+                                    onFinishedCallback = { latestOnFinished() }
+                                ),
+                                "AndroidPythonBridge"
+                            )
+                            webViewClient = object : WebViewClient() {
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    skulptReady = true
+                                }
+
+                                override fun onRenderProcessGone(
+                                    view: WebView?,
+                                    detail: RenderProcessGoneDetail?
+                                ): Boolean {
+                                    Log.w(
+                                        "ConsoleScreen",
+                                        "Skulpt WebView renderer terminated (didCrash=${detail?.didCrash()}), recreating cleanly."
+                                    )
+                                    skulptReady = false
+                                    if (webViewRef === view) {
+                                        webViewRef = null
+                                    }
+                                    destroyWebViewSafely(view)
+                                    webViewGeneration++
+                                    return true
+                                }
+                            }
+                            loadUrl("file:///android_asset/python_runner.html")
+                            webViewRef = this
                         }
+                    },
+                    onRelease = { wv ->
+                        skulptReady = false
+                        if (webViewRef === wv) {
+                            webViewRef = null
+                        }
+                        destroyWebViewSafely(wv)
                     }
-                    loadUrl("file:///android_asset/python_runner.html")
-                    webViewRef = this
-                }
+                )
             }
-        )
+        }
 
         Column(
             modifier = Modifier
@@ -338,11 +399,22 @@ fun ConsoleScreen(
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
+            val activeCtf = uiState.activeCtfMission
+            if (activeCtf != null && uiState.consoleMode == ConsoleMode.PYTHON) {
+                ActiveCtfBanner(
+                    mission = activeCtf,
+                    onBackToArena = onBackToCtfArena,
+                    onDismiss = onDismissActiveCtf
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
             when (uiState.consoleMode) {
                 ConsoleMode.TERMINAL -> SimulatedTerminalPane(
                     uiState = uiState,
                     onExecuteCommand = onExecuteTerminal,
                     onConsumePendingCommand = onConsumePendingTerminalCommand,
+                    onAskMentorHelp = onAskMentorHelp,
                     modifier = Modifier.weight(1f)
                 )
                 ConsoleMode.PYTHON -> PythonRunnerPane(
@@ -353,17 +425,25 @@ fun ConsoleScreen(
                     onRunCode = {
                         val wv = webViewRef
                         if (wv != null && skulptReady) {
-                            onPythonRunStarted()
-                            val encoded = Base64.encodeToString(
-                                uiState.pythonCode.toByteArray(Charsets.UTF_8),
-                                Base64.NO_WRAP
-                            )
-                            wv.evaluateJavascript("window.runPythonCode('$encoded');", null)
+                            try {
+                                onPythonRunStarted()
+                                val encoded = Base64.encodeToString(
+                                    uiState.pythonCode.toByteArray(Charsets.UTF_8),
+                                    Base64.NO_WRAP
+                                )
+                                wv.evaluateJavascript("window.runPythonCode('$encoded');", null)
+                            } catch (e: Exception) {
+                                Log.e("ConsoleScreen", "Error evaluating Python in Skulpt WebView", e)
+                                skulptReady = false
+                                webViewGeneration++
+                                onPythonError("El motor Python se reinició para recuperarse. Pulsa 'Ejecutar Python' nuevamente.")
+                            }
                         } else {
                             onPythonError("El motor Skulpt aún está inicializando. Intenta en un segundo.")
                         }
                     },
                     onAskMentorReview = onAskMentorReviewPython,
+                    onAskMentorHelp = onAskMentorHelp,
                     modifier = Modifier.weight(1f)
                 )
                 ConsoleMode.GUIDE -> CheatSheetScreen(
@@ -506,14 +586,106 @@ private fun ActiveLessonLabBanner(
 }
 
 @Composable
+private fun ActiveCtfBanner(
+    mission: ActiveCtfMission,
+    onBackToArena: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val accent = if (mission.isSolved) CyberGreen else CyberAmber
+    val container = if (mission.isSolved) CyberGreenContainer.copy(alpha = 0.55f) else CyberAmberContainer.copy(alpha = 0.35f)
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("active_ctf_banner"),
+        shape = RoundedCornerShape(14.dp),
+        color = container,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.7f))
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (mission.isSolved) Icons.Default.CheckCircle else Icons.Default.Flag,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (mission.isSolved) "¡BANDERA CAPTURADA!" else "RETO CTF · ${mission.categoryLabel.uppercase()}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = accent
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Cerrar reto CTF activo",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Text(
+                text = mission.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = if (mission.isSolved) {
+                    "Validada automáticamente: ${mission.expectedFlag}"
+                } else {
+                    "Ejecuta tu script Python para imprimir la bandera FLAG{...}; se validará y guardará automáticamente."
+                },
+                fontFamily = if (mission.isSolved) JetBrainsMonoFontFamily else MaterialTheme.typography.bodySmall.fontFamily,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (mission.isSolved) CyberGreen else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = onBackToArena,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("back_to_ctf_arena_button"),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.7f))
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (mission.ctfId.startsWith("pc_")) {
+                        if (mission.isSolved) "Volver a Sandbox Pentest (Llenar Ficha Ética)" else "Volver a Sandbox Pentest"
+                    } else {
+                        if (mission.isSolved) "Volver a Arena CTF (Siguiente Reto)" else "Volver a Arena CTF"
+                    },
+                    color = accent,
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun SimulatedTerminalPane(
     uiState: CyberLabUiState,
     onExecuteCommand: (String) -> Unit,
     onConsumePendingCommand: () -> Unit,
+    onAskMentorHelp: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var commandFieldValue by remember { mutableStateOf(TextFieldValue("")) }
     val listState = rememberLazyListState()
+    val guidedSteps = remember { BeginnerAcademyRepository.getTerminalGuidedSteps() }
 
     val quickCommands = remember {
         listOf(
@@ -560,6 +732,23 @@ private fun SimulatedTerminalPane(
                 containerColor = CyberGreenContainer
             )
         }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        ConsoleGuidedModePanel(
+            title = "Modo Guiado Terminal (Principiantes)",
+            steps = guidedSteps,
+            insertButtonLabel = "Insertar comando",
+            tagPrefix = "terminal_guided",
+            onInsertSample = { sample ->
+                commandFieldValue = TextFieldValue(sample, TextRange(sample.length))
+            },
+            onAskMentor = {
+                onAskMentorHelp(
+                    "Soy principiante usando la Terminal Linux simulada de CyberLab. Explícame de forma sencilla qué hacen los comandos ifconfig, nmap y grep en una red doméstica autorizada."
+                )
+            }
+        )
 
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -723,9 +912,11 @@ private fun PythonRunnerPane(
     onSelectTemplate: (PythonTemplate) -> Unit,
     onRunCode: () -> Unit,
     onAskMentorReview: () -> Unit,
+    onAskMentorHelp: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var codeFieldValue by remember { mutableStateOf(TextFieldValue(uiState.pythonCode)) }
+    val guidedSteps = remember { BeginnerAcademyRepository.getPythonGuidedSteps() }
 
     LaunchedEffect(uiState.pythonCode) {
         if (codeFieldValue.text != uiState.pythonCode) {
@@ -759,25 +950,82 @@ private fun PythonRunnerPane(
             )
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            uiState.pythonTemplates.forEach { tpl ->
-                FilterChip(
-                    selected = uiState.pythonCode.trim() == tpl.code.trim(),
-                    onClick = { onSelectTemplate(tpl) },
-                    label = { Text(tpl.title, style = MaterialTheme.typography.labelSmall) },
-                    modifier = Modifier.testTag("python_tpl_${tpl.id}"),
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = CyberSurface,
-                        selectedContainerColor = CyberCyanContainer,
-                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        selectedLabelColor = CyberCyan
-                    )
+        ConsoleGuidedModePanel(
+            title = "Modo Guiado Python (Principiantes)",
+            steps = guidedSteps,
+            insertButtonLabel = "Cargar ejemplo",
+            tagPrefix = "python_guided",
+            onInsertSample = { sample ->
+                codeFieldValue = TextFieldValue(sample, TextRange(sample.length))
+                onUpdateCode(sample)
+            },
+            onAskMentor = {
+                onAskMentorHelp(
+                    "Estoy empezando desde cero en la consola Python (Skulpt) de CyberLab. Explícame paso a paso y en lenguaje sencillo cómo funcionan las variables, bucles for y hashlib para ciberseguridad defensiva."
                 )
+            }
+        )
+
+        val selectedTemplate = remember(uiState.pythonCode, uiState.pythonTemplates) {
+            uiState.pythonTemplates.find { it.code.trim() == uiState.pythonCode.trim() }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            color = CyberSurface,
+            border = BorderStroke(1.dp, CyberBorder)
+        ) {
+            Column(modifier = Modifier.padding(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Plantillas Rápidas de Scripts (1 toque)",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = CyberGreen
+                    )
+                    StatusBadge(
+                        text = selectedTemplate?.levelLabel ?: "${uiState.pythonTemplates.size} scripts",
+                        accentColor = CyberCyan,
+                        containerColor = CyberCyanContainer
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    uiState.pythonTemplates.forEach { tpl ->
+                        val isSelected = selectedTemplate?.id == tpl.id
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { onSelectTemplate(tpl) },
+                            label = { Text(tpl.title, style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("python_tpl_${tpl.id}"),
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = CyberSurfaceElevated,
+                                selectedContainerColor = CyberCyanContainer,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedLabelColor = CyberCyan
+                            )
+                        )
+                    }
+                }
+                if (selectedTemplate != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = selectedTemplate.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
@@ -801,7 +1049,7 @@ private fun PythonRunnerPane(
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
                 Text(
-                    text = "# script_etico.py (Python 3 local · soporta hashlib.sha256)",
+                    text = "# script_etico.py (Python 3 offline · soporta hashlib y base64)",
                     fontFamily = JetBrainsMonoFontFamily,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -910,6 +1158,129 @@ private fun PythonRunnerPane(
                     color = if (uiState.pythonHasError) CyberRed else CyberGreen,
                     modifier = Modifier.testTag("python_output_text")
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConsoleGuidedModePanel(
+    title: String,
+    steps: List<GuidedStepItem>,
+    insertButtonLabel: String,
+    tagPrefix: String,
+    onInsertSample: (String) -> Unit,
+    onAskMentor: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = CyberCyanContainer.copy(alpha = 0.35f),
+        border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.5f))
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Explore,
+                        contentDescription = "Modo guiado principiantes",
+                        tint = CyberCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = CyberCyan
+                    )
+                }
+                OutlinedButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("${tagPrefix}_toggle"),
+                    border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.55f))
+                ) {
+                    Text(if (expanded) "Ocultar" else "Ver guía", color = CyberCyan)
+                }
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier.padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    steps.forEach { step ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = CyberSurface,
+                            border = BorderStroke(1.dp, CyberBorder)
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = "Paso ${step.stepNumber}: ${step.title}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = CyberTextPrimary
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = step.commandOrCode,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CyberGreen
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Qué significa: ${step.anatomyExplanation}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "Cómo leer la salida: ${step.howToReadOutput}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CyberCyan
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        onInsertSample(step.commandOrCode)
+                                        expanded = false
+                                    },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("${tagPrefix}_insert_${step.stepNumber}")
+                                ) {
+                                    Text(insertButtonLabel, color = CyberGreen)
+                                }
+                            }
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onAskMentor,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("${tagPrefix}_mentor_help")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                            contentDescription = "Pedir ayuda al Mentor",
+                            tint = CyberAmber,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Atascado? Pedir explicación sencilla al Mentor", color = CyberAmber)
+                    }
+                }
             }
         }
     }

@@ -301,3 +301,34 @@ data class ChallengeEvaluation(
     val feedback: String,
     val improvedTip: String
 )
+
+enum class CtfCategory(val label: String) {
+    BASE64_HEX("Base64 / Hex"),
+    LOGS("Análisis de Logs"),
+    HASHES("Validación Hash"),
+    PATTERNS("Patrones y Red"),
+    CRYPTO("Criptografía")
+}
+
+data class CtfChallenge(
+    val id: String,
+    val level: Int,
+    val title: String,
+    val category: CtfCategory,
+    val xpReward: Int,
+    val scenario: String,
+    val artifactText: String,
+    val hints: List<String>,
+    val expectedFlag: String,
+    val starterPythonCode: String,
+    val solutionExplanation: String
+)
+
+data class ActiveCtfMission(
+    val ctfId: String,
+    val title: String,
+    val categoryLabel: String,
+    val expectedFlag: String,
+    val isSolved: Boolean = false
+)
+

@@ -59,13 +59,23 @@ import com.example.model.PracticeTarget
 import com.example.ui.screens.CheatSheetScreen
 import com.example.ui.screens.ConsoleScreen
 import com.example.ui.screens.CourseScreen
+import com.example.ui.screens.CtfChallengesScreen
 import com.example.ui.screens.CyberToolsScreen
+import com.example.ui.screens.DailyChallengeScreen
 import com.example.ui.screens.FinalExamScreen
 import com.example.ui.screens.ForensicCasesScreen
+import com.example.ui.screens.GlossaryScreen
 import com.example.ui.screens.LessonDetailScreen
+import com.example.ui.screens.LevelZeroScreen
 import com.example.ui.screens.MentorScreen
 import com.example.ui.screens.MetadataSimScreen
+import com.example.ui.screens.PacketInspectorScreen
+import com.example.ui.screens.PentestSandboxScreen
 import com.example.ui.screens.PhishingSimulatorScreen
+import com.example.ui.screens.ProfileSettingsScreen
+import com.example.ui.screens.PythonRedTeamWorkshopScreen
+import com.example.ui.screens.RealAuditLabScreen
+import com.example.ui.screens.RedTeamOpsScreen
 import com.example.ui.screens.RouterLabScreen
 import com.example.ui.screens.WebSecuritySimScreen
 import com.example.ui.theme.CyberBackground
@@ -89,6 +99,16 @@ object AppRoutes {
     const val METADATA_SIM = "sim_metadata"
     const val FORENSIC_CASES = "forensic_cases"
     const val FINAL_EXAM = "final_exam"
+    const val CTF_ARENA = "ctf_arena"
+    const val PACKET_INSPECTOR = "packet_inspector"
+    const val DAILY_CHALLENGE = "daily_challenge"
+    const val PENTEST_SANDBOX = "pentest_sandbox"
+    const val LEVEL_ZERO = "level_zero"
+    const val GLOSSARY = "glossary"
+    const val REAL_AUDIT_LAB = "real_audit_lab"
+    const val PROFILE_SETTINGS = "profile_settings"
+    const val PYTHON_WORKSHOP = "python_workshop"
+    const val RED_TEAM_OPS = "red_team_ops"
 
     fun lessonDetail(lessonId: String) = "lesson/$lessonId"
 }
@@ -305,11 +325,25 @@ fun CyberLabApp(
                                 navController.navigate(AppRoutes.lessonDetail(lessonId))
                             },
                             onOpenRouterLab = { navigateToTab(AppRoutes.LAB) },
+                            onOpenPythonConsole = { navigateToTab(AppRoutes.CONSOLE) },
+                            onOpenCtfArena = { navController.navigate(AppRoutes.CTF_ARENA) },
+                            onOpenCryptoLab = { navigateToTab(AppRoutes.TOOLS) },
                             onOpenPhishingSim = { navController.navigate(AppRoutes.PHISHING_SIM) },
                             onOpenWebSecSim = { navController.navigate(AppRoutes.WEB_SEC_SIM) },
                             onOpenMetadataSim = { navController.navigate(AppRoutes.METADATA_SIM) },
                             onOpenForensicCases = { navController.navigate(AppRoutes.FORENSIC_CASES) },
-                            onOpenFinalExam = { navController.navigate(AppRoutes.FINAL_EXAM) }
+                            onOpenFinalExam = { navController.navigate(AppRoutes.FINAL_EXAM) },
+                            onOpenLevelZero = { navController.navigate(AppRoutes.LEVEL_ZERO) },
+                            onOpenGlossary = { navController.navigate(AppRoutes.GLOSSARY) },
+                            onOpenPacketInspector = { navController.navigate(AppRoutes.PACKET_INSPECTOR) },
+                            onOpenDailyChallenge = { navController.navigate(AppRoutes.DAILY_CHALLENGE) },
+                            onOpenPentestSandbox = { navController.navigate(AppRoutes.PENTEST_SANDBOX) },
+                            onOpenRealAuditLab = { navController.navigate(AppRoutes.REAL_AUDIT_LAB) },
+                            onOpenPythonWorkshop = { navController.navigate(AppRoutes.PYTHON_WORKSHOP) },
+                            onOpenRedTeamOps = { navController.navigate(AppRoutes.RED_TEAM_OPS) },
+                            onSelectRoadmapLevel = viewModel::selectRoadmapLevel,
+                            onOpenProfileSettings = { navController.navigate(AppRoutes.PROFILE_SETTINGS) },
+                            onDismissUpdateBanner = viewModel::dismissUpdateBanner
                         )
                     }
 
@@ -404,7 +438,22 @@ fun CyberLabApp(
                                     launchSingleTop = true
                                 }
                             },
-                            onDismissActiveLessonLab = viewModel::clearActiveLessonLab
+                            onDismissActiveLessonLab = viewModel::clearActiveLessonLab,
+                            onBackToCtfArena = {
+                                val targetRoute = if (uiState.activeCtfMission?.ctfId?.startsWith("pc_") == true) {
+                                    AppRoutes.PENTEST_SANDBOX
+                                } else {
+                                    AppRoutes.CTF_ARENA
+                                }
+                                navController.navigate(targetRoute) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onDismissActiveCtf = viewModel::dismissActiveCtfMission,
+                            onAskMentorHelp = { prompt ->
+                                viewModel.sendMentorMessage(prompt)
+                                navigateToTab(AppRoutes.MENTOR)
+                            }
                         )
                     }
 
@@ -485,6 +534,184 @@ fun CyberLabApp(
                                 viewModel.submitFinalExam(studentName, score)
                             },
                             onUpdateHolderName = viewModel::updateCertificateHolderName
+                        )
+                    }
+
+                    composable(AppRoutes.CTF_ARENA) {
+                        CtfChallengesScreen(
+                            challenges = uiState.ctfChallenges,
+                            solvedCtfIds = uiState.solvedCtfIds,
+                            unlockedCtfHints = uiState.unlockedCtfHints,
+                            onBack = { navController.popBackStack() },
+                            onOpenInPython = { challenge ->
+                                viewModel.startCtfInPython(challenge)
+                                navigateToTab(AppRoutes.CONSOLE)
+                            },
+                            onUnlockHint = viewModel::unlockCtfHint,
+                            onSubmitFlag = viewModel::submitCtfFlag,
+                            onAskBeginnerMentor = { challenge ->
+                                viewModel.sendMentorMessage(
+                                    "Estoy empezando desde cero en el reto CTF '${challenge.title}' (${challenge.category.label}). Dame una pista progresiva y una explicación sencilla con enfoque ético y defensivo sin arruinarme todo el aprendizaje."
+                                )
+                                navigateToTab(AppRoutes.MENTOR)
+                            }
+                        )
+                    }
+
+                    composable(AppRoutes.PACKET_INSPECTOR) {
+                        PacketInspectorScreen(
+                            packets = uiState.capturedPackets,
+                            persistedAuditedIds = uiState.inspectedPacketIds,
+                            onBack = { navController.popBackStack() },
+                            onPacketClassifiedCorrectly = viewModel::recordPacketAudited
+                        )
+                    }
+
+                    composable(AppRoutes.DAILY_CHALLENGE) {
+                        DailyChallengeScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onFinishRound = viewModel::recordDailyChallengeFinished,
+                            onAskMentor = { prompt ->
+                                viewModel.sendMentorMessage(prompt)
+                                navigateToTab(AppRoutes.MENTOR)
+                            }
+                        )
+                    }
+
+                    composable(AppRoutes.PENTEST_SANDBOX) {
+                        PentestSandboxScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onSubmitFlag = viewModel::submitPentestFlag,
+                            onSubmitRemediation = viewModel::submitPentestRemediation,
+                            onOpenCryptoInPython = { audit ->
+                                viewModel.startPentestCryptoInPython(audit)
+                                navigateToTab(AppRoutes.CONSOLE)
+                            },
+                            onAskMentor = { prompt ->
+                                viewModel.sendMentorMessage(prompt)
+                                navigateToTab(AppRoutes.MENTOR)
+                            }
+                        )
+                    }
+
+                    composable(AppRoutes.LEVEL_ZERO) {
+                        LevelZeroScreen(
+                            isAlreadyCompleted = uiState.levelZeroCompleted,
+                            onBack = { navController.popBackStack() },
+                            onCompleted = viewModel::markLevelZeroCompleted,
+                            onGoToPractice = { navigateToTab(AppRoutes.CONSOLE) },
+                            onAskMentor = { prompt ->
+                                viewModel.sendMentorMessage(prompt)
+                                navigateToTab(AppRoutes.MENTOR)
+                            }
+                        )
+                    }
+
+                    composable(AppRoutes.GLOSSARY) {
+                        GlossaryScreen(
+                            onBack = { navController.popBackStack() },
+                            onAskMentor = { prompt ->
+                                viewModel.sendMentorMessage(prompt)
+                                navigateToTab(AppRoutes.MENTOR)
+                            }
+                        )
+                    }
+
+                    composable(AppRoutes.REAL_AUDIT_LAB) {
+                        RealAuditLabScreen(
+                            state = uiState.realAuditLab,
+                            homeAuditChecklistIds = uiState.homeAuditChecklistIds,
+                            onBack = { navController.popBackStack() },
+                            onRefreshNetwork = viewModel::refreshLocalNetworkInfo,
+                            onStartLanScan = viewModel::startLanScan,
+                            onCancelLanScan = viewModel::cancelLanScan,
+                            onGatewayIpChange = viewModel::updateGatewayIpInput,
+                            onRunGatewayAudit = { viewModel.auditDetectedGateway() },
+                            onSelectPortTargetIp = viewModel::setPortScanTargetIp,
+                            onStartPortScan = viewModel::startTcpPortScan,
+                            onStartLocalServer = viewModel::startLocalTargetServer,
+                            onStopLocalServer = viewModel::stopLocalTargetServer,
+                            onSendLocalLogin = { user, pass ->
+                                viewModel.sendLocalServerRequest(
+                                    method = "POST",
+                                    endpoint = "/login",
+                                    params = mapOf("user" to user, "pass" to pass)
+                                )
+                            },
+                            onSendLocalSearch = { query ->
+                                viewModel.sendLocalServerRequest(
+                                    method = "GET",
+                                    endpoint = "/search",
+                                    params = mapOf("q" to query)
+                                )
+                            },
+                            onSendLocalAdmin = { user, pass ->
+                                viewModel.sendLocalServerRequest(
+                                    method = "POST",
+                                    endpoint = "/admin",
+                                    params = mapOf("user" to user, "pass" to pass)
+                                )
+                            },
+                            onSendLocalFuzzRoute = { route ->
+                                viewModel.sendLocalServerRequest(
+                                    method = "GET",
+                                    endpoint = route
+                                )
+                            },
+                            onRunControlledDictionary = viewModel::runControlledAdminDictionaryAudit,
+                            onUpdateWebUrl = viewModel::updateWebAuditUrl,
+                            onRunWebAudit = viewModel::runWebSecurityAudit,
+                            onUpdateDnsDomain = viewModel::updateDnsDomain,
+                            onRunDnsQuery = viewModel::runDnsOverHttpsQuery,
+                            onToggleHomeAuditStep = viewModel::toggleHomeAuditChecklistStep,
+                            onOpenRouterLab = { navigateToTab(AppRoutes.LAB) },
+                            onAskMentor = { prompt ->
+                                viewModel.sendMentorMessage(prompt)
+                                navigateToTab(AppRoutes.MENTOR)
+                            }
+                        )
+                    }
+
+                    composable(AppRoutes.PYTHON_WORKSHOP) {
+                        PythonRedTeamWorkshopScreen(
+                            completedLabIds = uiState.redTeamPythonLabIds,
+                            onBack = { navController.popBackStack() },
+                            onOpenLabInPythonConsole = { lab ->
+                                viewModel.launchRedTeamPythonLab(lab)
+                                navigateToTab(AppRoutes.CONSOLE)
+                            },
+                            onAskMentor = { prompt ->
+                                viewModel.sendMentorMessage(prompt)
+                                navigateToTab(AppRoutes.MENTOR)
+                            }
+                        )
+                    }
+
+                    composable(AppRoutes.RED_TEAM_OPS) {
+                        RedTeamOpsScreen(
+                            adSolvedStepIds = uiState.adSolvedStepIds,
+                            c2CompletedIds = uiState.c2CompletedIds,
+                            mitreCompletedIds = uiState.mitreCompletedIds,
+                            socNoiseLevel = uiState.socNoiseLevel,
+                            onApplyAdChoice = viewModel::applyAdTacticalChoice,
+                            onMarkC2Completed = viewModel::markC2ModuleCompleted,
+                            onApplyMitreChoice = viewModel::applyMitreChoice,
+                            onResetSocNoise = viewModel::resetSocNoise,
+                            onBack = { navController.popBackStack() },
+                            onAskMentor = { prompt ->
+                                viewModel.sendMentorMessage(prompt)
+                                navigateToTab(AppRoutes.MENTOR)
+                            }
+                        )
+                    }
+
+                    composable(AppRoutes.PROFILE_SETTINGS) {
+                        ProfileSettingsScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onCheckForUpdates = { viewModel.checkForAppUpdates(isAutomaticStartup = false) }
                         )
                     }
                 }

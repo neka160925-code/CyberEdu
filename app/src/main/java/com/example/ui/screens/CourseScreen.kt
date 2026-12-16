@@ -25,28 +25,40 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.GppGood
 import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Lan
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Phishing
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Policy
+import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -72,6 +84,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.AppUpdateCheckState
 import com.example.model.CourseLesson
 import com.example.model.CourseModule
 import com.example.model.CyberBadge
@@ -88,6 +101,8 @@ import com.example.ui.theme.CyberGreen
 import com.example.ui.theme.CyberGreenContainer
 import com.example.ui.theme.CyberSurface
 import com.example.ui.theme.CyberSurfaceElevated
+import com.example.ui.theme.CyberTextPrimary
+import com.example.ui.theme.CyberTextSecondary
 import com.example.viewmodel.CyberLabUiState
 
 @Composable
@@ -95,11 +110,25 @@ fun CourseScreen(
     uiState: CyberLabUiState,
     onOpenLesson: (String) -> Unit,
     onOpenRouterLab: () -> Unit,
+    onOpenPythonConsole: () -> Unit,
+    onOpenCtfArena: () -> Unit,
+    onOpenCryptoLab: () -> Unit,
     onOpenPhishingSim: () -> Unit,
     onOpenWebSecSim: () -> Unit,
     onOpenMetadataSim: () -> Unit,
     onOpenForensicCases: () -> Unit,
     onOpenFinalExam: () -> Unit,
+    onOpenLevelZero: () -> Unit,
+    onOpenGlossary: () -> Unit,
+    onOpenPacketInspector: () -> Unit,
+    onOpenDailyChallenge: () -> Unit,
+    onOpenPentestSandbox: () -> Unit,
+    onOpenRealAuditLab: () -> Unit,
+    onOpenPythonWorkshop: () -> Unit,
+    onOpenRedTeamOps: () -> Unit,
+    onSelectRoadmapLevel: (Int) -> Unit,
+    onOpenProfileSettings: () -> Unit,
+    onDismissUpdateBanner: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val nextLesson = uiState.modules.flatMap { mod ->
@@ -122,12 +151,96 @@ fun CourseScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            val updateAvailable = uiState.updateCheckState as? AppUpdateCheckState.UpdateAvailable
+            if (updateAvailable != null && !uiState.updateBannerDismissed) {
+                item {
+                    CyberCard(
+                        borderColor = CyberGreen,
+                        containerColor = CyberGreenContainer.copy(alpha = 0.45f)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SystemUpdate,
+                                contentDescription = "Actualización disponible",
+                                tint = CyberGreen,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Nueva versión ${updateAvailable.release.tagName} en GitHub",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = CyberGreen
+                                )
+                                Text(
+                                    text = "Toca para revisar y descargar desde Perfil y Ajustes.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CyberTextPrimary
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onOpenProfileSettings,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("banner_open_update_button"),
+                                border = BorderStroke(1.dp, CyberGreen)
+                            ) {
+                                Text("Ver", color = CyberGreen)
+                            }
+                            IconButton(
+                                onClick = onDismissUpdateBanner,
+                                modifier = Modifier.testTag("banner_dismiss_update_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Cerrar aviso de actualización",
+                                    tint = CyberTextSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
                 HeroProgressBanner(
                     uiState = uiState,
                     nextLessonTitle = nextLesson.title,
                     onContinueClick = { onOpenLesson(nextLesson.id) },
-                    onLabClick = onOpenRouterLab
+                    onLabClick = onOpenRouterLab,
+                    onOpenProfileSettings = onOpenProfileSettings
+                )
+            }
+
+            item {
+                RoadmapFourLevelsSection(
+                    uiState = uiState,
+                    onSelectRoadmapLevel = onSelectRoadmapLevel,
+                    onOpenLevelZero = onOpenLevelZero,
+                    onOpenGlossary = onOpenGlossary,
+                    onOpenPythonConsole = onOpenPythonConsole,
+                    onOpenRealAuditLab = onOpenRealAuditLab,
+                    onOpenWebSecSim = onOpenWebSecSim,
+                    onOpenCryptoLab = onOpenCryptoLab,
+                    onOpenMetadataSim = onOpenMetadataSim,
+                    onOpenPythonWorkshop = onOpenPythonWorkshop,
+                    onOpenCtfArena = onOpenCtfArena,
+                    onOpenForensicCases = onOpenForensicCases,
+                    onOpenRedTeamOps = onOpenRedTeamOps,
+                    onOpenPentestSandbox = onOpenPentestSandbox,
+                    onOpenDailyChallenge = onOpenDailyChallenge,
+                    onOpenFinalExam = onOpenFinalExam
+                )
+            }
+
+            item {
+                BeginnerLevelZeroAndGlossaryRow(
+                    levelZeroCompleted = uiState.levelZeroCompleted,
+                    onOpenLevelZero = onOpenLevelZero,
+                    onOpenGlossary = onOpenGlossary
                 )
             }
 
@@ -139,6 +252,13 @@ fun CourseScreen(
 
             item {
                 SimulatorsQuickLaunchRow(
+                    solvedCtfCount = uiState.solvedCtfIds.size,
+                    totalCtfCount = uiState.ctfChallenges.size,
+                    inspectedPacketsCount = uiState.inspectedPacketIds.size,
+                    totalPacketsCount = uiState.capturedPackets.size,
+                    onOpenPacketInspector = onOpenPacketInspector,
+                    onOpenCtfArena = onOpenCtfArena,
+                    onOpenCryptoLab = onOpenCryptoLab,
                     onOpenPhishingSim = onOpenPhishingSim,
                     onOpenWebSecSim = onOpenWebSecSim,
                     onOpenMetadataSim = onOpenMetadataSim
@@ -148,6 +268,10 @@ fun CourseScreen(
             item {
                 ForensicAndExamSection(
                     uiState = uiState,
+                    onOpenRealAuditLab = onOpenRealAuditLab,
+                    onOpenDailyChallenge = onOpenDailyChallenge,
+                    onOpenPentestSandbox = onOpenPentestSandbox,
+                    onOpenCtfArena = onOpenCtfArena,
                     onOpenForensicCases = onOpenForensicCases,
                     onOpenFinalExam = onOpenFinalExam
                 )
@@ -198,7 +322,8 @@ private fun HeroProgressBanner(
     uiState: CyberLabUiState,
     nextLessonTitle: String,
     onContinueClick: () -> Unit,
-    onLabClick: () -> Unit
+    onLabClick: () -> Unit,
+    onOpenProfileSettings: () -> Unit
 ) {
     val rank = uiState.rankInfo
     Surface(
@@ -232,6 +357,25 @@ private fun HeroProgressBanner(
                             )
                         )
                 )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = CyberSurface.copy(alpha = 0.85f),
+                    border = BorderStroke(1.dp, CyberBorder),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                ) {
+                    IconButton(
+                        onClick = onOpenProfileSettings,
+                        modifier = Modifier.testTag("profile_settings_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Perfil y Ajustes",
+                            tint = if (uiState.updateCheckState is AppUpdateCheckState.UpdateAvailable) CyberGreen else CyberCyan
+                        )
+                    }
+                }
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -415,14 +559,125 @@ private fun BadgeChipCard(badge: CyberBadge) {
 }
 
 @Composable
+private fun BeginnerLevelZeroAndGlossaryRow(
+    levelZeroCompleted: Boolean,
+    onOpenLevelZero: () -> Unit,
+    onOpenGlossary: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        CyberCard(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onOpenLevelZero)
+                .testTag("open_level_zero_card"),
+            borderColor = if (levelZeroCompleted) CyberGreen.copy(alpha = 0.65f) else CyberCyan.copy(alpha = 0.75f),
+            containerColor = if (levelZeroCompleted) CyberGreenContainer.copy(alpha = 0.35f) else CyberCyanContainer.copy(alpha = 0.35f)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (levelZeroCompleted) CyberGreenContainer else CyberCyanContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lightbulb,
+                        contentDescription = "Nivel 0 con analogías",
+                        tint = if (levelZeroCompleted) CyberGreen else CyberCyan,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (levelZeroCompleted) "Nivel 0 · Fundamentos Completado ✓" else "Empieza Aquí · Nivel 0 con Analogías",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "IP, Puerto, DNS, Firewall, VPN, Cifrado y Hash sin tecnicismos + 3 preguntas",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (levelZeroCompleted) CyberGreen else CyberCyan
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Abrir Nivel 0",
+                    tint = if (levelZeroCompleted) CyberGreen else CyberCyan
+                )
+            }
+        }
+
+        CyberCard(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onOpenGlossary)
+                .testTag("open_glossary_card"),
+            borderColor = CyberBorder
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CyberSurfaceElevated),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                        contentDescription = "Glosario rápido",
+                        tint = CyberAmber,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Glosario Rápido (30 Términos)",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "Diccionario tocable con ejemplos reales y consejos de defensa",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Abrir Glosario",
+                    tint = CyberAmber
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun SimulatorsQuickLaunchRow(
+    solvedCtfCount: Int,
+    totalCtfCount: Int,
+    inspectedPacketsCount: Int,
+    totalPacketsCount: Int,
+    onOpenPacketInspector: () -> Unit,
+    onOpenCtfArena: () -> Unit,
+    onOpenCryptoLab: () -> Unit,
     onOpenPhishingSim: () -> Unit,
     onOpenWebSecSim: () -> Unit,
     onOpenMetadataSim: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = "Laboratorios Interactivos Extra",
+            text = "Laboratorios Interactivos y Práctica",
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onBackground
         )
@@ -433,20 +688,44 @@ private fun SimulatorsQuickLaunchRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SimulatorShortcutPill(
-                title = "¿Real o Phishing?",
-                subtitle = "Módulo 5 · +75 XP",
-                icon = Icons.Default.Phishing,
+                title = "Mini-Wireshark",
+                subtitle = "$inspectedPacketsCount/$totalPacketsCount paquetes",
+                icon = Icons.Default.NetworkCheck,
                 accent = CyberCyan,
-                testTag = "quick_sim_phishing",
-                onClick = onOpenPhishingSim
+                testTag = "quick_open_packet_inspector",
+                onClick = onOpenPacketInspector
             )
             SimulatorShortcutPill(
-                title = "SQLi y XSS",
-                subtitle = "Módulo 6 · +75 XP",
+                title = "Lab SQLi y XSS",
+                subtitle = "Vulnerable vs Protegido",
                 icon = Icons.Default.BugReport,
                 accent = CyberGreen,
                 testTag = "quick_sim_websec",
                 onClick = onOpenWebSecSim
+            )
+            SimulatorShortcutPill(
+                title = "Arena CTF",
+                subtitle = "$solvedCtfCount/$totalCtfCount FLAG{...}",
+                icon = Icons.Default.Flag,
+                accent = CyberGreen,
+                testTag = "quick_open_ctf_arena",
+                onClick = onOpenCtfArena
+            )
+            SimulatorShortcutPill(
+                title = "Lab Cripto/Hash",
+                subtitle = "B64 · Hex · SHA · César",
+                icon = Icons.Default.Fingerprint,
+                accent = CyberAmber,
+                testTag = "quick_open_crypto_lab",
+                onClick = onOpenCryptoLab
+            )
+            SimulatorShortcutPill(
+                title = "Detector Phishing",
+                subtitle = "6 casos · URLs y alertas",
+                icon = Icons.Default.Phishing,
+                accent = CyberCyan,
+                testTag = "quick_sim_phishing",
+                onClick = onOpenPhishingSim
             )
             SimulatorShortcutPill(
                 title = "EXIF y Estego",
@@ -463,18 +742,215 @@ private fun SimulatorsQuickLaunchRow(
 @Composable
 private fun ForensicAndExamSection(
     uiState: CyberLabUiState,
+    onOpenRealAuditLab: () -> Unit,
+    onOpenDailyChallenge: () -> Unit,
+    onOpenPentestSandbox: () -> Unit,
+    onOpenCtfArena: () -> Unit,
     onOpenForensicCases: () -> Unit,
     onOpenFinalExam: () -> Unit
 ) {
     val solvedCases = uiState.forensicCases.count { it.isSolved }
     val totalCases = uiState.forensicCases.size
+    val solvedCtf = uiState.solvedCtfIds.size
+    val totalCtf = uiState.ctfChallenges.size
     val checkedAndroid = uiState.checkedAndroidChecklistIds.size
     val totalAndroid = uiState.androidChecklistItems.size
     val completedModulesCount = uiState.modules.count { mod ->
         mod.lessons.all { it.id in uiState.completedLessonIds }
     }
+    val pentestTotal = uiState.pentestMachines.size + uiState.pentestCryptoAudits.size
+    val pentestSolved = uiState.pentestSolvedIds.size
+    val pentestReports = uiState.pentestRemediatedIds.size
+    val analystTier = uiState.analystRankProgress.currentTier
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        CyberCard(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onOpenRealAuditLab)
+                .testTag("open_real_audit_lab_card"),
+            borderColor = CyberCyan.copy(alpha = 0.7f)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CyberCyanContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Radar,
+                        contentDescription = null,
+                        tint = CyberCyan,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Laboratorio Real (Mi Red, Blanco 8085 y SSL)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "Wi-Fi LAN · Router · Puertos · Servidor 127.0.0.1 · Web/SSL · DNS · Checklist ${uiState.homeAuditChecklistIds.size}/5",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CyberCyan
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Abrir Laboratorio Real de Auditoría",
+                    tint = CyberCyan
+                )
+            }
+        }
+        CyberCard(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onOpenDailyChallenge)
+                .testTag("open_daily_challenge_card"),
+            borderColor = CyberAmber.copy(alpha = 0.6f)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CyberAmberContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Bolt,
+                        contentDescription = null,
+                        tint = CyberAmber,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Reto Diario SOC (5 Preguntas · 30s)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "Rango: ${analystTier.title} · Racha ${uiState.dailyStreakCount}d · Mejor ${uiState.dailyBestScore}/5",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CyberAmber
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Abrir Reto Diario",
+                    tint = CyberAmber
+                )
+            }
+        }
+
+        CyberCard(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onOpenPentestSandbox)
+                .testTag("open_pentest_sandbox_card"),
+            borderColor = CyberGreen.copy(alpha = 0.65f)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CyberGreenContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.GppGood,
+                        contentDescription = null,
+                        tint = CyberGreen,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Hacking Ético y Pentesting (Sandbox)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "$pentestSolved/$pentestTotal banderas · $pentestReports/$pentestTotal fichas éticas · 3 máquinas + 3 cripto",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CyberGreen
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Abrir Hacking Ético Sandbox",
+                    tint = CyberGreen
+                )
+            }
+        }
+
+        CyberCard(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onOpenCtfArena)
+                .testTag("open_ctf_arena_card"),
+            borderColor = CyberGreen.copy(alpha = 0.55f)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CyberGreenContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Flag,
+                        contentDescription = null,
+                        tint = CyberGreen,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Retos Prácticos CTF (FLAG{...})",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "$solvedCtf/$totalCtf banderas capturadas · Integrado con Consola Python",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CyberGreen
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Abrir Arena CTF",
+                    tint = CyberGreen
+                )
+            }
+        }
+
         CyberCard(
             modifier = Modifier
                 .minimumInteractiveComponentSize()

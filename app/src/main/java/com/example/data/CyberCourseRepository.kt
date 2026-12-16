@@ -92,9 +92,135 @@ object CyberCourseRepository {
 
     fun getPythonTemplates(): List<PythonTemplate> = listOf(
         PythonTemplate(
+            id = "tpl_gen_password",
+            title = "Generador Claves",
+            levelLabel = "Rápido",
+            description = "Genera contraseñas seguras con mayúsculas, minúsculas, números y símbolos.",
+            code = """# Generador rápido de contraseñas seguras (offline)
+import random
+
+minusculas = "abcdefghijkmnpqrstuvwxyz"
+mayusculas = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+digitos = "23456789"
+simbolos = "!@#%&*_-+="
+todos = minusculas + mayusculas + digitos + simbolos
+
+def generar_clave(longitud=16):
+    clave = [
+        random.choice(minusculas),
+        random.choice(mayusculas),
+        random.choice(digitos),
+        random.choice(simbolos)
+    ]
+    while len(clave) < longitud:
+        clave.append(random.choice(todos))
+    random.shuffle(clave)
+    return "".join(clave)
+
+print("=== Claves Recomendadas (16 chars) ===")
+for i in range(3):
+    print("Opción", i + 1, "->", generar_clave(16))
+"""
+        ),
+        PythonTemplate(
+            id = "tpl_entropy",
+            title = "Analizador Entropía",
+            levelLabel = "Cripto",
+            description = "Calcula la entropía en bits de una contraseña para medir su resistencia a fuerza bruta.",
+            code = """# Analizador de entropía de contraseñas (bits)
+import math
+
+def medir_entropia(clave):
+    alfabeto = 0
+    if any(c.islower() for c in clave): alfabeto += 26
+    if any(c.isupper() for c in clave): alfabeto += 26
+    if any(c.isdigit() for c in clave): alfabeto += 10
+    if any(not c.isalnum() for c in clave): alfabeto += 32
+    if alfabeto == 0:
+        return 0.0
+    return round(len(clave) * math.log(alfabeto, 2), 1)
+
+muestras = ["admin", "wifi2026", "CasaLab_Segura#2026"]
+for m in muestras:
+    bits = medir_entropia(m)
+    nivel = "FUERTE" if bits >= 60 else ("MEDIA" if bits >= 40 else "DÉBIL")
+    print(m, "=>", bits, "bits ->", nivel)
+"""
+        ),
+        PythonTemplate(
+            id = "tpl_codec_b64_hex",
+            title = "Codec Base64/Hex",
+            levelLabel = "CTF",
+            description = "Codifica y decodifica cadenas Base64 y Hexadecimal para retos CTF y análisis forense.",
+            code = """# Decodificador y Codificador Base64 / Hexadecimal
+import base64
+
+mensaje_b64 = "RkxBR3tiYXNlNjRfZGVjb2RlX2RlZmVuc2l2b30="
+decodificado_b64 = base64.b64decode(mensaje_b64).decode("utf-8")
+print("Base64 -> Texto:", decodificado_b64)
+
+hex_str = "464c41477b6865785f615f746578746f5f323032367d"
+decodificado_hex = ""
+for i in range(0, len(hex_str), 2):
+    decodificado_hex += chr(int(hex_str[i:i+2], 16))
+print("Hex    -> Texto:", decodificado_hex)
+"""
+        ),
+        PythonTemplate(
+            id = "tpl_log_parser",
+            title = "Parser de Logs",
+            levelLabel = "Blue Team",
+            description = "Analiza logs de acceso simulados y alerta IPs con múltiples intentos fallidos (fuerza bruta).",
+            code = """# Parser Blue Team de registros de acceso
+logs = [
+    "10:01:02 | 192.168.1.10 | admin | OK",
+    "10:02:11 | 192.168.1.88 | admin | FAIL",
+    "10:02:13 | 192.168.1.88 | root  | FAIL",
+    "10:02:15 | 192.168.1.88 | admin | FAIL",
+    "10:02:17 | 192.168.1.88 | guest | FAIL",
+    "10:04:00 | 192.168.1.15 | ana   | OK"
+]
+
+fallos_por_ip = {}
+for linea in logs:
+    partes = [p.strip() for p in linea.split("|")]
+    ip, estado = partes[1], partes[3]
+    if estado == "FAIL":
+        fallos_por_ip[ip] = fallos_por_ip.get(ip, 0) + 1
+
+print("=== Reporte de Intrusiones ===")
+for ip, total in fallos_por_ip.items():
+    etiqueta = "[BLOQUEAR]" if total >= 3 else "[VIGILAR]"
+    print(etiqueta, ip, "->", total, "intentos fallidos")
+"""
+        ),
+        PythonTemplate(
+            id = "tpl_sha256_check",
+            title = "Hash SHA-256",
+            levelLabel = "Integridad",
+            description = "Calcula y compara huellas SHA-256 reales con hashlib para detectar alteraciones.",
+            code = """# Verificador de integridad con hashlib.sha256
+import hashlib
+
+config_oficial = "firewall=ON;encryption=WPA3_SAE;wps=OFF"
+hash_esperado = hashlib.sha256(config_oficial.encode()).hexdigest()
+
+muestras = {
+    "router_ok.cfg": "firewall=ON;encryption=WPA3_SAE;wps=OFF",
+    "router_alterado.cfg": "firewall=OFF;encryption=WEP;wps=ON"
+}
+
+print("SHA-256 oficial:", hash_esperado[:24] + "...")
+for nombre, contenido in muestras.items():
+    huella = hashlib.sha256(contenido.encode()).hexdigest()
+    estado = "[ÍNTEGRO]" if huella == hash_esperado else "[ALTERADO]"
+    print(estado, nombre)
+"""
+        ),
+        PythonTemplate(
             id = "tpl_ports",
-            title = "Auditor de Puertos",
-            levelLabel = "Módulo 2",
+            title = "Auditor Puertos",
+            levelLabel = "Red",
             description = "Analiza un diccionario de puertos simulados del módem y detecta servicios riesgosos.",
             code = """# Auditor ético básico de puertos del módem virtual
 gateway = "192.168.1.254"
@@ -117,70 +243,10 @@ for puerto, nombre in puertos_detectados.items():
 """
         ),
         PythonTemplate(
-            id = "tpl_password",
-            title = "Validador de Claves",
-            levelLabel = "Seguridad",
-            description = "Evalúa la fortaleza de contraseñas de router según longitud y variedad de caracteres.",
-            code = """# Validador defensivo de contraseñas para tu router
-def analizar_clave(clave):
-    puntaje = 0
-    if len(clave) >= 12:
-        puntaje += 2
-    elif len(clave) >= 8:
-        puntaje += 1
-
-    if any(c.isupper() for c in clave):
-        puntaje += 1
-    if any(c.islower() for c in clave):
-        puntaje += 1
-    if any(c.isdigit() for c in clave):
-        puntaje += 1
-
-    if puntaje >= 5:
-        return "FUERTE (Apta para router)"
-    elif puntaje >= 3:
-        return "MEDIA (Falta longitud o complejidad)"
-    return "DÉBIL (Cambiar de inmediato)"
-
-pruebas = ["admin", "wifi2024", "CasaLab_Segura2026"]
-for clave in pruebas:
-    print(clave, "=>", analizar_clave(clave))
-"""
-        ),
-        PythonTemplate(
-            id = "tpl_inventory",
-            title = "Detector de Intrusos",
-            levelLabel = "Red Local",
-            description = "Compara dispositivos escaneados contra tu lista blanca de equipos autorizados.",
-            code = """# Compara IPs encontradas frente a dispositivos conocidos en casa
-dispositivos_conocidos = {
-    "192.168.1.10": "Laptop-Estudiante",
-    "192.168.1.15": "Pixel-Ana",
-    "192.168.1.22": "SmartTV-Sala",
-    "192.168.1.45": "Camara-Pasillo",
-    "192.168.1.254": "CasaLab-Gateway"
-}
-
-escaneo_actual = [
-    "192.168.1.10",
-    "192.168.1.15",
-    "192.168.1.45",
-    "192.168.1.88",
-    "192.168.1.254"
-]
-
-for ip in escaneo_actual:
-    if ip in dispositivos_conocidos:
-        print("[OK]", ip, "->", dispositivos_conocidos[ip])
-    else:
-        print("[INTRUSO DETECTADO]", ip, "-> Revisar y bloquear en router!")
-"""
-        ),
-        PythonTemplate(
             id = "tpl_caesar",
-            title = "Cifrado César Educativo",
-            levelLabel = "Criptografía",
-            description = "Comprende cómo funciona el desplazamiento básico de letras y por qué los algoritmos antiguos son débiles.",
+            title = "Cifrado César",
+            levelLabel = "Clásico",
+            description = "Comprende el desplazamiento de letras y cómo revertir un cifrado César clásico.",
             code = """# Ejemplo educativo de cifrado clásico (César)
 def cifrar_cesar(texto, desplazamiento):
     resultado = ""

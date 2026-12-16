@@ -1,0 +1,426 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.data.AppUpdateCheckState
+import com.example.data.GitHubUpdateChecker
+import com.example.ui.components.CyberCard
+import com.example.ui.components.StatusBadge
+import com.example.ui.theme.CyberAmber
+import com.example.ui.theme.CyberAmberContainer
+import com.example.ui.theme.CyberBackground
+import com.example.ui.theme.CyberBorder
+import com.example.ui.theme.CyberCyan
+import com.example.ui.theme.CyberCyanContainer
+import com.example.ui.theme.CyberGreen
+import com.example.ui.theme.CyberGreenContainer
+import com.example.ui.theme.CyberRed
+import com.example.ui.theme.CyberRedContainer
+import com.example.ui.theme.CyberSurface
+import com.example.ui.theme.CyberSurfaceElevated
+import com.example.ui.theme.CyberTextPrimary
+import com.example.ui.theme.CyberTextSecondary
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.viewmodel.CyberLabUiState
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProfileSettingsScreen(
+    uiState: CyberLabUiState,
+    onBack: () -> Unit,
+    onCheckForUpdates: () -> Unit
+) {
+    val context = LocalContext.current
+    var downloadNotice by remember { mutableStateOf<String?>(null) }
+
+    fun openReleaseDownloadSafely(url: String) {
+        if (!GitHubUpdateChecker.tryAcquireDownloadLock()) {
+            downloadNotice = "Descarga ya abierta recientemente (candado anti-duplicados activo)."
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            context.startActivity(intent)
+            downloadNotice = "Abriendo descarga oficial en GitHub Releases..."
+        } catch (_: Exception) {
+            downloadNotice = "No se encontró un navegador para abrir $url"
+        }
+    }
+
+    Scaffold(
+        containerColor = CyberBackground,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = "Perfil y Ajustes",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = CyberTextPrimary
+                        )
+                        Text(
+                            text = "CyberLab AI · v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CyberCyan
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("profile_settings_back")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Volver",
+                            tint = CyberTextPrimary
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = CyberSurface)
+            )
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 700.dp),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    val analyst = uiState.analystRankProgress
+                    CyberCard(borderColor = CyberGreen.copy(alpha = 0.6f)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Filled.EmojiEvents,
+                                    contentDescription = "Perfil de analista",
+                                    tint = CyberGreen,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = uiState.certificateHolderName.ifBlank { "Estudiante CyberLab" },
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = CyberTextPrimary
+                                    )
+                                    Text(
+                                        text = "Rango: ${analyst.currentTier.title} · ${uiState.xpPoints} XP",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = CyberGreen
+                                    )
+                                }
+                            }
+                            StatusBadge(
+                                text = "v${BuildConfig.VERSION_NAME}",
+                                accentColor = CyberCyan,
+                                containerColor = CyberCyanContainer
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ProfileStatChip("Lecciones", "${uiState.completedLessonsCount}/${uiState.totalLessonsCount}", Modifier.weight(1f))
+                            ProfileStatChip("Banderas CTF", "${uiState.solvedCtfIds.size + uiState.pentestSolvedIds.size}", Modifier.weight(1f))
+                            ProfileStatChip("Checklist Casa", "${uiState.homeAuditChecklistIds.size}/5", Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                // GitHub Releases Update Checker Card
+                item {
+                    val updateState = uiState.updateCheckState
+                    CyberCard(
+                        borderColor = when (updateState) {
+                            is AppUpdateCheckState.UpdateAvailable -> CyberGreen
+                            is AppUpdateCheckState.Error -> CyberAmber
+                            else -> CyberCyan.copy(alpha = 0.6f)
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Filled.SystemUpdate,
+                                    contentDescription = "Actualizador GitHub",
+                                    tint = CyberCyan,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = "Actualizaciones desde GitHub",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = CyberTextPrimary
+                                    )
+                                    Text(
+                                        text = GitHubUpdateChecker.REPO_SLUG,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CyberCyan
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Versión instalada: v${BuildConfig.VERSION_NAME} (código ${BuildConfig.VERSION_CODE}). Al buscar, comparamos estrictamente tag_name contra tu versión actual.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CyberTextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        when (updateState) {
+                            AppUpdateCheckState.Idle -> {
+                                Text(
+                                    text = "Pulsa el botón para comprobar si hay una versión superior en GitHub Releases.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CyberTextSecondary
+                                )
+                            }
+
+                            AppUpdateCheckState.Checking -> {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = CyberCyan)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Consultando GitHub Releases...", style = MaterialTheme.typography.bodySmall, color = CyberCyan)
+                                }
+                            }
+
+                            is AppUpdateCheckState.UpToDate -> {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = CyberGreenContainer.copy(alpha = 0.45f),
+                                    border = BorderStroke(1.dp, CyberGreen)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Filled.CheckCircle, contentDescription = "Actualizada", tint = CyberGreen, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Tu app está al día (actual: v${updateState.currentVersion} · última en GitHub: ${updateState.latestTag}).",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = CyberGreen
+                                        )
+                                    }
+                                }
+                            }
+
+                            is AppUpdateCheckState.UpdateAvailable -> {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = CyberGreenContainer.copy(alpha = 0.5f),
+                                    border = BorderStroke(1.2.dp, CyberGreen)
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Text(
+                                            text = "¡Nueva versión disponible: ${updateState.release.tagName}!",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = CyberGreen
+                                        )
+                                        Text(
+                                            text = "Instalada: v${updateState.currentVersion} → Disponible: ${updateState.release.tagName}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = CyberCyan
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = updateState.release.releaseNotes,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = CyberTextPrimary
+                                        )
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        val targetUrl = updateState.release.apkDownloadUrl ?: updateState.release.releasePageUrl
+                                        Button(
+                                            onClick = { openReleaseDownloadSafely(targetUrl) },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp)
+                                                .testTag("download_update_button"),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = CyberGreen,
+                                                contentColor = CyberBackground
+                                            )
+                                        ) {
+                                            Icon(Icons.Filled.CloudDownload, contentDescription = "Descargar nueva versión", modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("Abrir Descarga de APK en GitHub", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+
+                            is AppUpdateCheckState.Error -> {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = CyberRedContainer,
+                                    border = BorderStroke(1.dp, CyberRed)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Filled.Warning, contentDescription = "Error", tint = CyberRed, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(text = updateState.message, style = MaterialTheme.typography.bodySmall, color = CyberRed)
+                                    }
+                                }
+                            }
+                        }
+
+                        if (downloadNotice != null) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(text = downloadNotice!!, style = MaterialTheme.typography.labelSmall, color = CyberAmber)
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = onCheckForUpdates,
+                                enabled = updateState !is AppUpdateCheckState.Checking,
+                                modifier = Modifier
+                                    .weight(1.3f)
+                                    .height(48.dp)
+                                    .testTag("check_updates_button"),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = CyberCyan,
+                                    contentColor = CyberBackground
+                                )
+                            ) {
+                                Icon(Icons.Filled.Refresh, contentDescription = "Buscar actualizaciones", modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Buscar Actualización", fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = { openReleaseDownloadSafely(GitHubUpdateChecker.RELEASES_WEB_URL) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("open_github_releases_button")
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Ver Releases", modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("GitHub")
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    CyberCard(borderColor = CyberBorder) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Shield, contentDescription = "Uso ético", tint = CyberGreen, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Compromiso de Uso Ético y Privacidad",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = CyberTextPrimary
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "CyberLab AI almacena tu progreso localmente con DataStore. Las herramientas de diagnóstico real (LAN, Puertos, SSL, DNS y servidor local 127.0.0.1) se ejecutan bajo tu control exclusivo para auditar redes y equipos propios o autorizados.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CyberTextSecondary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileStatChip(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = CyberSurfaceElevated,
+        border = BorderStroke(1.dp, CyberBorder)
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(text = value, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = CyberCyan)
+            Text(text = label, style = MaterialTheme.typography.labelSmall, color = CyberTextSecondary)
+        }
+    }
+}

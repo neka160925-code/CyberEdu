@@ -69,10 +69,11 @@ object CyberForensicRepository {
                     ),
                     ForensicStep(
                         id = "c1_s2",
-                        title = "2. Correr Detector de Intrusos en Python",
-                        instruction = "Ejecuta el script 'Detector de Intrusos' en la consola Python para validar la lista blanca.",
+                        title = "2. Correr Parser de Logs en Python",
+                        instruction = "Ejecuta la plantilla 'Parser de Logs' en la consola Python para detectar la IP atacante.",
                         toolTarget = PracticeTarget.PYTHON,
-                        toolPayload = CyberCourseRepository.getPythonTemplates().first { it.id == "tpl_inventory" }.code,
+                        toolPayload = CyberCourseRepository.getPythonTemplates().firstOrNull { it.id == "tpl_log_parser" }?.code
+                            ?: CyberCourseRepository.getPythonTemplates().first().code,
                         isCompleted = hasRunPython
                     ),
                     ForensicStep(

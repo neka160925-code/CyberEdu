@@ -1,9 +1,10 @@
 package com.example.data
 
-import android.util.Base64
 import java.net.URI
 import java.security.MessageDigest
 import java.security.SecureRandom
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.math.log2
 
 data class HashAndEncodingResult(
@@ -12,6 +13,14 @@ data class HashAndEncodingResult(
     val sha256: String,
     val base64Encoded: String,
     val hexEncoded: String
+)
+
+data class JwtInspectionResult(
+    val headerJson: String,
+    val payloadJson: String,
+    val algorithm: String,
+    val hasWeakOrNoSignature: Boolean,
+    val findings: List<String>
 )
 
 data class PasswordAnalysisResult(
@@ -51,13 +60,14 @@ object CyberToolsEngine {
 
     private val secureRandom = SecureRandom()
 
+    @OptIn(ExperimentalEncodingApi::class)
     fun computeHashesAndEncodings(input: String): HashAndEncodingResult {
         val bytes = input.toByteArray(Charsets.UTF_8)
         return HashAndEncodingResult(
             md5 = digestHex("MD5", bytes),
             sha1 = digestHex("SHA-1", bytes),
             sha256 = digestHex("SHA-256", bytes),
-            base64Encoded = Base64.encodeToString(bytes, Base64.NO_WRAP),
+            base64Encoded = Base64.encode(bytes),
             hexEncoded = bytes.joinToString("") { "%02x".format(it) }
         )
     }
@@ -67,10 +77,24 @@ object CyberToolsEngine {
         return md.digest(bytes).joinToString("") { "%02x".format(it) }
     }
 
+    fun caesarCipher(input: String, shift: Int): String {
+        val normalizedShift = ((shift % 26) + 26) % 26
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            when (ch) {
+                in 'A'..'Z' -> sb.append((((ch - 'A') + normalizedShift) % 26 + 'A'.code).toChar())
+                in 'a'..'z' -> sb.append((((ch - 'a') + normalizedShift) % 26 + 'a'.code).toChar())
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    @OptIn(ExperimentalEncodingApi::class)
     fun decodeBase64(encoded: String): Result<String> = runCatching {
         val cleaned = encoded.trim()
         require(cleaned.isNotEmpty()) { "Ingresa texto Base64 para decodificar." }
-        val decoded = Base64.decode(cleaned, Base64.DEFAULT)
+        val decoded = Base64.decode(cleaned)
         String(decoded, Charsets.UTF_8)
     }
 
@@ -83,6 +107,51 @@ object CyberToolsEngine {
             cleaned.substring(i * 2, i * 2 + 2).toInt(16).toByte()
         }
         String(bytes, Charsets.UTF_8)
+    }
+
+    @OptIn(ExperimentalEncodingApi::class)
+    fun inspectJwtToken(rawToken: String): Result<JwtInspectionResult> = runCatching {
+        val parts = rawToken.trim().split(".")
+        require(parts.size == 3) { "Un token JWT válido tiene 3 segmentos separados por '.' (Header.Payload.Signature)." }
+
+        fun decodeBase64Url(segment: String): String {
+            val standard = segment.replace('-', '+').replace('_', '/')
+            val padded = standard + "=".repeat((4 - standard.length % 4) % 4)
+            return String(Base64.decode(padded), Charsets.UTF_8)
+        }
+
+        val header = decodeBase64Url(parts[0])
+        val payload = decodeBase64Url(parts[1])
+        val signature = parts[2].trim()
+
+        val algMatch = Regex("\"alg\"\\s*:\\s*\"([^\"]+)\"").find(header)
+        val alg = algMatch?.groupValues?.getOrNull(1) ?: "desconocido"
+
+        val findings = mutableListOf<String>()
+        var weak = false
+        if (alg.equals("none", ignoreCase = true)) {
+            weak = true
+            findings.add("CRÍTICO: 'alg: none' permite falsificar tokens si el servidor no restringe algoritmos.")
+        } else {
+            findings.add("Algoritmo declarado en cabecera: $alg (validar siempre en whitelist del servidor).")
+        }
+        if (signature.isEmpty()) {
+            weak = true
+            findings.add("CRÍTICO: Token sin firma criptográfica.")
+        } else {
+            findings.add("Firma presente (${signature.length} chars) · Recuerda que Header y Payload son Base64Url visibles, nunca guardes secretos sin cifrar.")
+        }
+        if (!payload.contains("\"exp\"")) {
+            findings.add("ALERTA: Falta reclamo 'exp' (expiración), el token podría no caducar.")
+        }
+
+        JwtInspectionResult(
+            headerJson = header,
+            payloadJson = payload,
+            algorithm = alg,
+            hasWeakOrNoSignature = weak,
+            findings = findings
+        )
     }
 
     fun analyzePassword(password: String): PasswordAnalysisResult {

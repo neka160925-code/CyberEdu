@@ -85,7 +85,7 @@ private enum class CyberToolTab(
     val label: String,
     val icon: ImageVector
 ) {
-    HASH_CODEC("Hashes y Codec", Icons.Default.Fingerprint),
+    HASH_CODEC("Lab Cripto y Hash", Icons.Default.Fingerprint),
     PASSWORDS("Claves", Icons.Default.Key),
     URL_INSPECTOR("Inspector URL", Icons.Default.Link),
     PORTS_SUBNET("Puertos y Red", Icons.Default.Lan)
@@ -218,22 +218,25 @@ private fun HashAndCodecToolSection(
     onCopy: (String, String) -> Unit
 ) {
     var rawText by rememberSaveable { mutableStateOf("CyberLab AI 2026") }
+    var caesarShiftFloat by rememberSaveable { mutableFloatStateOf(3f) }
     var encodedInput by rememberSaveable { mutableStateOf("Q3liZXJMYWIgQUk=") }
     var decodedOutput by rememberSaveable { mutableStateOf<String?>(null) }
     var decodeError by rememberSaveable { mutableStateOf<String?>(null) }
 
+    val caesarShift = caesarShiftFloat.roundToInt()
     val hashResult = remember(rawText) { CyberToolsEngine.computeHashesAndEncodings(rawText) }
+    val caesarOutput = remember(rawText, caesarShift) { CyberToolsEngine.caesarCipher(rawText, caesarShift) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        CyberCard(borderColor = CyberGreen.copy(alpha = 0.4f)) {
+        CyberCard(borderColor = CyberGreen.copy(alpha = 0.45f)) {
             Text(
-                text = "Calculador de Hashes y Codificador",
+                text = "CyberChef de Bolsillo (Cripto, Hashing y JWT)",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Calcula resúmenes MD5, SHA-1, SHA-256, Base64 y Hexadecimal al instante sin conexión.",
+                text = "Escribe cualquier texto y compara en tiempo real cómo cambia entre Codificación (Base64/Hex), Cifrado (César), Hashing (MD5/SHA-256) e Inspección JWT.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -242,7 +245,7 @@ private fun HashAndCodecToolSection(
             OutlinedTextField(
                 value = rawText,
                 onValueChange = { rawText = it },
-                label = { Text("Texto de entrada") },
+                label = { Text("Texto original (entrada en vivo)") },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("tools_hash_input"),
@@ -256,32 +259,125 @@ private fun HashAndCodecToolSection(
             )
 
             Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("abc", "CyberLab", "admin123").forEach { sample ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("CyberLab AI 2026", "Hola Mundo", "FLAG{demo}", "admin123").forEach { sample ->
                     FilterChip(
                         selected = rawText == sample,
                         onClick = { rawText = sample },
+                        modifier = Modifier.minimumInteractiveComponentSize(),
                         label = { Text(sample, fontFamily = JetBrainsMonoFontFamily) }
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            CopyableOutputRow("SHA-256 (Recomendado)", hashResult.sha256, CyberGreen) {
-                onCopy("SHA-256", hashResult.sha256)
-            }
-            CopyableOutputRow("SHA-1 (Legado)", hashResult.sha1, CyberAmber) {
-                onCopy("SHA-1", hashResult.sha1)
-            }
-            CopyableOutputRow("MD5 (Solo integridad básica)", hashResult.md5, CyberAmber) {
-                onCopy("MD5", hashResult.md5)
-            }
-            CopyableOutputRow("Base64", hashResult.base64Encoded, CyberCyan) {
+            // 1. Codificación
+            Spacer(modifier = Modifier.height(12.dp))
+            StatusBadge(
+                text = "1. CODIFICACIÓN · Reversible sin clave",
+                accentColor = CyberCyan,
+                containerColor = CyberCyanContainer
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            CopyableOutputRow("Base64 (Texto seguro para transporte)", hashResult.base64Encoded, CyberCyan) {
                 onCopy("Base64", hashResult.base64Encoded)
             }
-            CopyableOutputRow("Hexadecimal", hashResult.hexEncoded, CyberCyan) {
+            CopyableOutputRow("Hexadecimal (Bytes en base 16)", hashResult.hexEncoded, CyberCyan) {
                 onCopy("Hex", hashResult.hexEncoded)
             }
+
+            // 2. Cifrado Clásico (César)
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                StatusBadge(
+                    text = "2. CIFRADO · Reversible con clave",
+                    accentColor = CyberAmber,
+                    containerColor = CyberAmberContainer
+                )
+                Text(
+                    text = "Desplazamiento: +$caesarShift",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = CyberAmber
+                )
+            }
+            Slider(
+                value = caesarShiftFloat,
+                onValueChange = { caesarShiftFloat = it },
+                valueRange = 1f..25f,
+                steps = 23,
+                modifier = Modifier.testTag("tools_caesar_slider"),
+                colors = SliderDefaults.colors(
+                    thumbColor = CyberAmber,
+                    activeTrackColor = CyberAmber,
+                    inactiveTrackColor = CyberBorder
+                )
+            )
+            CopyableOutputRow("Cifrado César (clave +$caesarShift)", caesarOutput, CyberAmber) {
+                onCopy("Cifrado César", caesarOutput)
+            }
+
+            // 3. Hashing Criptográfico
+            Spacer(modifier = Modifier.height(10.dp))
+            StatusBadge(
+                text = "3. HASHING · Irreversible (Huella digital)",
+                accentColor = CyberGreen,
+                containerColor = CyberGreenContainer
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            CopyableOutputRow("MD5 (128 bits · obsoleto para seguridad)", hashResult.md5, CyberAmber) {
+                onCopy("MD5", hashResult.md5)
+            }
+            CopyableOutputRow("SHA-256 (256 bits · estándar recomendado)", hashResult.sha256, CyberGreen) {
+                onCopy("SHA-256", hashResult.sha256)
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Efecto avalancha: prueba cambiar una sola letra en tu texto y observa cómo el hash SHA-256 cambia por completo.",
+                style = MaterialTheme.typography.bodySmall,
+                color = CyberGreen
+            )
+        }
+
+        // Tarjeta comparativa educativa: Codificar vs Cifrar vs Hacer Hash
+        CyberCard(borderColor = CyberAmber.copy(alpha = 0.45f)) {
+            Text(
+                text = "¿Codificar, Cifrar o Hacer Hash?",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            CryptoConceptRow(
+                badge = "CODIFICAR",
+                examples = "Base64 · Hexadecimal",
+                accent = CyberCyan,
+                container = CyberCyanContainer,
+                summary = "Reversible SIN clave secreta. Sirve para transportar datos en texto (correos, JSON, URLs). ¡Nunca protege secretos!"
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            CryptoConceptRow(
+                badge = "CIFRAR",
+                examples = "César (educativo) · AES-256 (real)",
+                accent = CyberAmber,
+                container = CyberAmberContainer,
+                summary = "Reversible CON clave secreta. Protege la confidencialidad de mensajes y archivos; sin la clave correcta el texto es ilegible."
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            CryptoConceptRow(
+                badge = "HACER HASH",
+                examples = "MD5 (legado) · SHA-256 (seguro)",
+                accent = CyberGreen,
+                container = CyberGreenContainer,
+                summary = "IRREVERSIBLE (unidireccional). Genera una huella de longitud fija para verificar integridad de archivos y validar contraseñas."
+            )
         }
 
         CyberCard(borderColor = CyberCyan.copy(alpha = 0.4f)) {
@@ -382,6 +478,141 @@ private fun HashAndCodecToolSection(
                     )
                 }
             }
+        }
+
+        // Inspector JWT (CyberChef de Bolsillo)
+        var jwtInput by rememberSaveable {
+            mutableStateOf("eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJ1c3VhcmlvIjoiZ3Vlc3QiLCJyb2wiOiJhZG1pbiJ9.")
+        }
+        val jwtResult = remember(jwtInput) { CyberToolsEngine.inspectJwtToken(jwtInput) }
+
+        CyberCard(borderColor = CyberAmber.copy(alpha = 0.55f)) {
+            Text(
+                text = "Inspector JWT (JSON Web Token)",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Descompone Header y Payload de un JWT para auditar riesgos como 'alg: none' o exposición de datos sensibles.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = jwtInput.contains("eyJhbGciOiJub25l"),
+                    onClick = {
+                        jwtInput = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJ1c3VhcmlvIjoiZ3Vlc3QiLCJyb2wiOiJhZG1pbiJ9."
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                    label = { Text("JWT Inseguro (alg:none)") }
+                )
+                FilterChip(
+                    selected = jwtInput.contains("eyJhbGciOiJIUzI1Ni"),
+                    onClick = {
+                        jwtInput = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMDQiLCJyb2xlIjoidXNlciIsImV4cCI6MTgwMDAwMDAwMH0.firmaDemoHS256Valida"
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                    label = { Text("JWT HS256 con exp") }
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = jwtInput,
+                onValueChange = { jwtInput = it },
+                label = { Text("Token JWT (Header.Payload.Signature)") },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("tools_jwt_input"),
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = CyberAmber,
+                    unfocusedBorderColor = CyberBorder,
+                    focusedTextColor = MaterialTheme.colorScheme.onBackground,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onBackground
+                )
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            jwtResult.onSuccess { jwt ->
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = CyberBackground,
+                    border = BorderStroke(1.dp, if (jwt.hasWeakOrNoSignature) CyberRed.copy(alpha = 0.6f) else CyberGreen.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Header: ${jwt.headerJson}",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CyberCyan
+                        )
+                        Text(
+                            text = "Payload: ${jwt.payloadJson}",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CyberGreen
+                        )
+                        jwt.findings.forEach { finding ->
+                            Text(
+                                text = "• $finding",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (jwt.hasWeakOrNoSignature) CyberAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }.onFailure { err ->
+                Text(
+                    text = err.message ?: "Formato JWT inválido.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CyberRed
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CryptoConceptRow(
+    badge: String,
+    examples: String,
+    accent: Color,
+    container: Color,
+    summary: String
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = CyberBackground,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                StatusBadge(text = badge, accentColor = accent, containerColor = container)
+                Text(
+                    text = examples,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

@@ -1,15 +1,31 @@
 package com.example
 
+import com.example.data.BeginnerAcademyRepository
+import com.example.data.CtfRepository
 import com.example.data.CyberAdvancedModules
 import com.example.data.CyberCourseRepository
 import com.example.data.CyberForensicRepository
 import com.example.data.CyberToolsEngine
+import com.example.data.DailyChallengeRepository
+import com.example.data.GitHubUpdateChecker
+import com.example.data.LocalVulnerableHttpServer
+import com.example.data.PacketInspectorRepository
+import com.example.data.PacketProtocol
+import com.example.data.PentestSandboxRepository
+import com.example.data.PortRiskLevel
+import com.example.data.RealNetworkAuditEngine
+import com.example.data.RedTeamOpsRepository
+import com.example.data.RedTeamPythonLabsRepository
+import com.example.data.RouterRiskRating
 import com.example.data.SimulatedTerminalEngine
+import com.example.data.SslCertificateInfo
+import com.example.data.TcpPortScanResult
 import com.example.model.LabValidationRule
 import com.example.model.PracticeTarget
 import com.example.model.RouterLabState
 import com.example.model.WifiEncryption
 import com.example.viewmodel.LabValidationEvaluator
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -87,7 +103,7 @@ class CyberLabLogicTest {
         }
 
         assertTrue(CyberAdvancedModules.getCheatSheetItems().size >= 10)
-        assertEquals(5, CyberAdvancedModules.getPhishingCases().size)
+        assertEquals(6, CyberAdvancedModules.getPhishingCases().size)
         assertEquals(3, CyberAdvancedModules.getSamplePhotos().size)
     }
 
@@ -190,5 +206,270 @@ class CyberLabLogicTest {
         )
         assertEquals(3, cases.size)
         assertTrue(cases.all { it.isSolved })
+    }
+
+    @Test
+    fun ctfChallengesCaesarCipherAndQuickTemplatesWorkOffline() {
+        val challenges = CtfRepository.getChallenges()
+        assertEquals(6, challenges.size)
+        assertTrue(challenges.all { it.expectedFlag.startsWith("FLAG{") && it.expectedFlag.endsWith("}") })
+        assertTrue(challenges.all { it.hints.size >= 2 })
+
+        // Verify Base64, Hex, SHA-256 and Caesar math consistency
+        val hexChallenge = challenges.first { it.id == "ctf_hex_02" }
+        val decodedHex = CyberToolsEngine.decodeHex(hexChallenge.artifactText).getOrThrow()
+        assertEquals(hexChallenge.expectedFlag, decodedHex)
+
+        val hashChallenge = challenges.first { it.id == "ctf_hash_04" }
+        val sha = CyberToolsEngine.computeHashesAndEncodings("clave_auditoria_2026").sha256
+        assertTrue(hashChallenge.artifactText.contains(sha))
+
+        val caesarChallenge = challenges.first { it.id == "ctf_caesar_06" }
+        val decryptedCaesar = CyberToolsEngine.caesarCipher(caesarChallenge.artifactText, -7)
+        assertEquals(caesarChallenge.expectedFlag, decryptedCaesar)
+
+        // Caesar cipher round-trip
+        val encrypted = CyberToolsEngine.caesarCipher("Hola Mundo 2026!", 3)
+        assertEquals("Krod Pxqgr 2026!", encrypted)
+        assertEquals("Hola Mundo 2026!", CyberToolsEngine.caesarCipher(encrypted, -3))
+
+        // Flag validator & output extractor
+        val b64Challenge = challenges.first { it.id == "ctf_b64_01" }
+        assertTrue(CtfRepository.validateFlag(b64Challenge, "FLAG{base64_decode_defensivo}"))
+        assertFalse(CtfRepository.validateFlag(b64Challenge, "FLAG{incorrecta}"))
+        assertEquals(
+            "FLAG{base64_decode_defensivo}",
+            CtfRepository.extractFlagFromOutput("Resultado: FLAG{base64_decode_defensivo}\nFin")
+        )
+
+        // Quick Python templates cover password generator, entropy, Base64/Hex codec, and log parser
+        val templates = CyberCourseRepository.getPythonTemplates()
+        assertEquals(7, templates.size)
+        assertTrue(templates.any { it.id == "tpl_gen_password" })
+        assertTrue(templates.any { it.id == "tpl_entropy" })
+        assertTrue(templates.any { it.id == "tpl_codec_b64_hex" })
+        assertTrue(templates.any { it.id == "tpl_log_parser" })
+    }
+
+    @Test
+    fun packetInspectorCoversAllFourProtocolsWithSafeAndInsecureCaptures() {
+        val packets = PacketInspectorRepository.getCapturedPackets()
+        assertEquals(8, packets.size)
+        assertEquals(PacketProtocol.entries.toSet(), packets.map { it.protocol }.toSet())
+        assertTrue(packets.any { it.isInsecure })
+        assertTrue(packets.any { !it.isInsecure })
+    }
+
+    @Test
+    fun dailyChallengeGeneratesFiveUniqueQuestionsAndComputesAnalystRanks() {
+        val round0 = DailyChallengeRepository.getDailyQuestions("2026-12-16", 0)
+        assertEquals(5, round0.size)
+        assertEquals(5, round0.map { it.id }.distinct().size)
+
+        assertEquals("Novato", DailyChallengeRepository.computeAnalystRank(0).currentTier.title)
+        assertEquals("Operador Junior", DailyChallengeRepository.computeAnalystRank(250).currentTier.title)
+        assertEquals("Analista SOC", DailyChallengeRepository.computeAnalystRank(600).currentTier.title)
+        assertEquals("Cazador de Amenazas", DailyChallengeRepository.computeAnalystRank(1100).currentTier.title)
+        assertEquals("Especialista", DailyChallengeRepository.computeAnalystRank(1650).currentTier.title)
+    }
+
+    @Test
+    fun pentestSandboxMachinesAndCryptoAuditsProduceExpectedFlags() {
+        val machines = PentestSandboxRepository.getTargetMachines()
+        assertEquals(3, machines.size)
+        val initialLab = RouterLabState(devices = CyberCourseRepository.getInitialDevices())
+
+        machines.forEach { machine ->
+            val finalCmd = machine.suggestedCommands.last()
+            val sandboxRes = PentestSandboxRepository.executeSandboxCommand(machine.id, finalCmd)
+            assertFalse(sandboxRes.isError)
+            assertTrue(
+                "La máquina ${machine.id} no arrojó su bandera con '$finalCmd'",
+                sandboxRes.output.contains(machine.expectedFlag)
+            )
+            // Also verify routing through main SimulatedTerminalEngine
+            val routedRes = SimulatedTerminalEngine.execute(finalCmd, initialLab)
+            assertTrue(
+                "SimulatedTerminalEngine no enrutó '$finalCmd'",
+                routedRes.output.contains(machine.expectedFlag)
+            )
+        }
+
+        val cryptoAudits = PentestSandboxRepository.getCryptoAudits()
+        assertEquals(3, cryptoAudits.size)
+        // Verify Hex -> Base64 multilayer audit math
+        val multilayer = cryptoAudits.first { it.id == "pc_01_multilayer" }
+        val midB64 = CyberToolsEngine.decodeHex(multilayer.ctfChallenge.artifactText).getOrThrow()
+        val decodedFlag = CyberToolsEngine.decodeBase64(midB64).getOrThrow()
+        assertEquals(multilayer.ctfChallenge.expectedFlag, decodedFlag)
+
+        // Verify weak hash dictionary audit math
+        val weakAudit = cryptoAudits.first { it.id == "pc_02_weak_hash_dict" }
+        val expectedSha = CyberToolsEngine.computeHashesAndEncodings("empresa2026").sha256
+        assertTrue(weakAudit.ctfChallenge.artifactText.contains(expectedSha))
+    }
+
+    @Test
+    fun beginnerAcademyHasSevenAnalogiesThreeMiniQuestionsAndThirtyGlossaryTerms() {
+        val concepts = BeginnerAcademyRepository.getLevelZeroConcepts()
+        assertEquals(7, concepts.size)
+        assertTrue(concepts.all { it.everydayAnalogy.isNotBlank() && it.visualDiagram.isNotBlank() })
+
+        val miniQuiz = BeginnerAcademyRepository.getLevelZeroQuiz()
+        assertEquals(3, miniQuiz.size)
+        assertTrue(miniQuiz.all { it.correctIndex in it.options.indices })
+
+        assertTrue(BeginnerAcademyRepository.getTerminalGuidedSteps().size >= 3)
+        assertTrue(BeginnerAcademyRepository.getPythonGuidedSteps().size >= 3)
+
+        val glossary = BeginnerAcademyRepository.getGlossaryTerms()
+        assertEquals(30, glossary.size)
+        assertEquals(30, glossary.map { it.id }.distinct().size)
+        assertTrue(glossary.all { it.simpleDefinition.isNotBlank() && it.defenseTip.isNotBlank() })
+    }
+
+    @Test
+    fun githubUpdateCheckerComparesSemverAndEnforcesDownloadLock() {
+        assertFalse(GitHubUpdateChecker.isRemoteVersionNewer("v1.0", "1.0"))
+        assertFalse(GitHubUpdateChecker.isRemoteVersionNewer("v0.9.9", "1.0"))
+        assertTrue(GitHubUpdateChecker.isRemoteVersionNewer("v1.0.1", "1.0"))
+        assertTrue(GitHubUpdateChecker.isRemoteVersionNewer("v1.10", "1.2"))
+
+        GitHubUpdateChecker.resetDownloadLockForTest()
+        assertTrue(GitHubUpdateChecker.tryAcquireDownloadLock(10_000L))
+        assertFalse(GitHubUpdateChecker.tryAcquireDownloadLock(11_000L))
+        assertTrue(GitHubUpdateChecker.tryAcquireDownloadLock(15_000L))
+    }
+
+    @Test
+    fun realNetworkAuditEngineEvaluatesRouterWebHeadersAndChecklist() {
+        assertTrue(RealNetworkAuditEngine.isValidIpv4("192.168.1.254"))
+        assertFalse(RealNetworkAuditEngine.isValidIpv4("999.168.1.1"))
+
+        val criticalPorts = listOf(
+            TcpPortScanResult(23, "Telnet", true, 5L, PortRiskLevel.HIGH, "Desactiva Telnet"),
+            TcpPortScanResult(80, "HTTP", true, 5L, PortRiskLevel.MEDIUM, "Usa HTTPS")
+        )
+        val routerEval = RealNetworkAuditEngine.evaluateRouterGatewayRisk("192.168.1.254", criticalPorts)
+        assertEquals(RouterRiskRating.CRITICAL, routerEval.riskRating)
+        assertEquals("http://192.168.1.254", routerEval.adminPanelUrl)
+
+        val cert = SslCertificateInfo(
+            subject = "cloudflare.com",
+            issuer = "DigiCert",
+            validFrom = "01/01/2026",
+            validUntil = "01/01/2027",
+            daysRemaining = 120L,
+            isExpired = false,
+            cipherSuite = "TLS_AES_256_GCM_SHA384"
+        )
+        val fullHeaders = mapOf(
+            "strict-transport-security" to "max-age=31536000",
+            "content-security-policy" to "default-src 'self'",
+            "x-frame-options" to "DENY",
+            "x-content-type-options" to "nosniff",
+            "referrer-policy" to "strict-origin-when-cross-origin"
+        )
+        val webAudit = RealNetworkAuditEngine.evaluateWebHeadersAndScore("https://cloudflare.com", 200, cert, fullHeaders)
+        assertEquals(100, webAudit.scorePercent)
+
+        val checklist = RealNetworkAuditEngine.getHomeAuditChecklist()
+        assertEquals(5, checklist.size)
+    }
+
+    @Test
+    fun localVulnerableHttpServerHandlesSqliXssAndWeakAdminOnLoopback() = runBlocking {
+        val server = LocalVulnerableHttpServer(port = 0)
+        val boundPort = server.start().getOrThrow()
+        assertTrue(boundPort > 0)
+        try {
+            val sqliResp = server.sendClientRequest(
+                method = "POST",
+                endpoint = "/login",
+                formParams = mapOf("user" to "admin' OR '1'='1", "pass" to "x")
+            ).getOrThrow()
+            assertEquals(200, sqliResp.statusCode)
+            assertEquals(LocalVulnerableHttpServer.CHALLENGE_SQLI, sqliResp.capturedChallengeId)
+            assertEquals(LocalVulnerableHttpServer.FLAG_SQLI, sqliResp.flagFound)
+
+            val xssResp = server.sendClientRequest(
+                method = "GET",
+                endpoint = "/search",
+                formParams = mapOf("q" to "<script>alert(1)</script>")
+            ).getOrThrow()
+            assertEquals(200, xssResp.statusCode)
+            assertEquals(LocalVulnerableHttpServer.CHALLENGE_XSS, xssResp.capturedChallengeId)
+            assertEquals(LocalVulnerableHttpServer.FLAG_XSS, xssResp.flagFound)
+
+            val adminResp = server.sendClientRequest(
+                method = "POST",
+                endpoint = "/admin",
+                formParams = mapOf("user" to "admin", "pass" to "admin123")
+            ).getOrThrow()
+            assertEquals(200, adminResp.statusCode)
+            assertEquals(LocalVulnerableHttpServer.CHALLENGE_ADMIN, adminResp.capturedChallengeId)
+            assertEquals(LocalVulnerableHttpServer.FLAG_ADMIN, adminResp.flagFound)
+
+            val robotsResp = server.sendClientRequest(
+                method = "GET",
+                endpoint = "/robots.txt"
+            ).getOrThrow()
+            assertEquals(200, robotsResp.statusCode)
+            assertTrue(robotsResp.rawHtml.contains("/.env"))
+
+            val envResp = server.sendClientRequest(
+                method = "GET",
+                endpoint = "/.env"
+            ).getOrThrow()
+            assertEquals(200, envResp.statusCode)
+            assertEquals(LocalVulnerableHttpServer.CHALLENGE_FUZZER, envResp.capturedChallengeId)
+            assertEquals(LocalVulnerableHttpServer.FLAG_FUZZER, envResp.flagFound)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun cyberChefJwtInspectorDetectsAlgNoneAndValidHs256() {
+        // Header: {"alg":"none","typ":"JWT"}, Payload: {"sub":"user","role":"guest"}
+        val insecureJwt = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJ1c2VyIiwicm9sZSI6Imd1ZXN0In0."
+        val insecureResult = CyberToolsEngine.inspectJwtToken(insecureJwt).getOrThrow()
+        assertEquals("none", insecureResult.algorithm)
+        assertTrue(insecureResult.hasWeakOrNoSignature)
+        assertTrue(insecureResult.findings.any { it.contains("alg: none") })
+
+        // Header: {"alg":"HS256","typ":"JWT"}, Payload: {"sub":"audit","exp":1799999999}
+        val hs256Jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhdWRpdCIsImV4cCI6MTc5OTk5OTk5OX0.c2lnbmF0dXJlX2RlbW8"
+        val hs256Result = CyberToolsEngine.inspectJwtToken(hs256Jwt).getOrThrow()
+        assertEquals("HS256", hs256Result.algorithm)
+        assertFalse(hs256Result.hasWeakOrNoSignature)
+        assertTrue(hs256Result.payloadJson.contains("audit"))
+    }
+
+    @Test
+    fun redTeamPythonWorkshopAndOpsRepositoriesAreComplete() {
+        val labs = RedTeamPythonLabsRepository.getLabs()
+        assertEquals(4, labs.size)
+        assertEquals(4, labs.map { it.id }.distinct().size)
+        assertEquals(4, labs.map { it.expectedOutputMarker }.distinct().size)
+        assertTrue(labs.all { it.starterCode.isNotBlank() && it.defenseLesson.isNotBlank() })
+
+        val nodes = RedTeamOpsRepository.getAdGraphNodes()
+        assertEquals(5, nodes.size)
+        val steps = RedTeamOpsRepository.getAdAttackSteps()
+        assertEquals(4, steps.size)
+        assertTrue(steps.all { step -> step.options.any { it.isStealthy } && step.options.any { !it.isStealthy } })
+
+        val flatBeacons = RedTeamOpsRepository.calculateBeaconIntervals(sleepSeconds = 30, jitterPercent = 0)
+        assertEquals(8, flatBeacons.size)
+        assertTrue(flatBeacons.all { it == 30.0f })
+
+        val jitteredBeacons = RedTeamOpsRepository.calculateBeaconIntervals(sleepSeconds = 30, jitterPercent = 25)
+        assertEquals(8, jitteredBeacons.size)
+        assertTrue(jitteredBeacons.distinct().size > 1)
+
+        assertEquals(3, RedTeamOpsRepository.getLinuxPersistenceCases().size)
+        assertEquals(3, RedTeamOpsRepository.getWafEducationalCases().size)
+        assertEquals(7, RedTeamOpsRepository.getMitreTacticMissions().size)
     }
 }

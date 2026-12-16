@@ -69,6 +69,48 @@
       "def sha256(data=b''):",
       "    return _SHA256(data)"
     ].join("\n");
+
+    Sk.builtinFiles["files"]["src/lib/base64.py"] = [
+      "_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'",
+      "_REV = {c: i for i, c in enumerate(_ALPHABET)}",
+      "def _to_bytes(data):",
+      "    if isinstance(data, str):",
+      "        return [ord(c) & 0xff for c in data]",
+      "    return [b & 0xff for b in data]",
+      "def b64encode(data):",
+      "    raw = _to_bytes(data)",
+      "    out = []",
+      "    i = 0",
+      "    n = len(raw)",
+      "    while i < n:",
+      "        b0 = raw[i]",
+      "        b1 = raw[i+1] if i+1 < n else 0",
+      "        b2 = raw[i+2] if i+2 < n else 0",
+      "        triple = (b0 << 16) | (b1 << 8) | b2",
+      "        out.append(_ALPHABET[(triple >> 18) & 63])",
+      "        out.append(_ALPHABET[(triple >> 12) & 63])",
+      "        out.append(_ALPHABET[(triple >> 6) & 63] if i+1 < n else '=')",
+      "        out.append(_ALPHABET[triple & 63] if i+2 < n else '=')",
+      "        i += 3",
+      "    return ''.join(out).encode('utf-8')",
+      "def b64decode(data):",
+      "    s = data.decode('utf-8') if not isinstance(data, str) else data",
+      "    s = ''.join(ch for ch in s.strip() if ch in _REV or ch == '=')",
+      "    out = bytearray()",
+      "    for i in range(0, len(s), 4):",
+      "        chunk = s[i:i+4]",
+      "        if len(chunk) < 4:",
+      "            break",
+      "        pad = chunk.count('=')",
+      "        vals = [_REV.get(c, 0) for c in chunk]",
+      "        triple = (vals[0] << 18) | (vals[1] << 12) | (vals[2] << 6) | vals[3]",
+      "        out.append((triple >> 16) & 0xff)",
+      "        if pad < 2:",
+      "            out.append((triple >> 8) & 0xff)",
+      "        if pad < 1:",
+      "            out.append(triple & 0xff)",
+      "    return bytes(out)"
+    ].join("\n");
   }
 
   function decodeBase64Utf8(base64) {

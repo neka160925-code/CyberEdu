@@ -4,22 +4,45 @@ import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.ai.MentorRepository
+import com.example.data.AnalystRankProgress
 import com.example.data.AndroidSecurityCheckItem
+import com.example.data.AppUpdateCheckState
+import com.example.data.CtfRepository
 import com.example.data.CyberAdvancedModules
 import com.example.data.CyberCourseRepository
 import com.example.data.CyberForensicRepository
 import com.example.data.CyberPreferencesRepository
+import com.example.data.DailyChallengeRepository
+import com.example.data.DnsLookupBundle
 import com.example.data.FinalExamQuestion
+import com.example.data.FindingSeverity
 import com.example.data.ForensicCase
+import com.example.data.GitHubUpdateChecker
+import com.example.data.LanHostResult
+import com.example.data.LocalHttpResponse
+import com.example.data.LocalNetworkInfo
+import com.example.data.LocalVulnerableHttpServer
+import com.example.data.PacketInspectorRepository
+import com.example.data.PentestCryptoAudit
+import com.example.data.PentestSandboxRepository
+import com.example.data.PentestTargetMachine
 import com.example.data.PersistedCyberState
+import com.example.data.RealNetworkAuditEngine
+import com.example.data.RouterGatewayAuditResult
+import com.example.data.SimulatedPacket
 import com.example.data.SimulatedTerminalEngine
+import com.example.data.TcpPortScanResult
+import com.example.data.WebSecurityAuditResult
+import com.example.model.ActiveCtfMission
 import com.example.model.ActiveLessonLab
 import com.example.model.AiChallenge
 import com.example.model.ChallengeEvaluation
 import com.example.model.CheatSheetItem
 import com.example.model.CourseLesson
 import com.example.model.CourseModule
+import com.example.model.CtfChallenge
 import com.example.model.CyberBadge
 import com.example.model.CyberRankInfo
 import com.example.model.LabValidationRule
@@ -92,6 +115,38 @@ object LabValidationEvaluator {
     }
 }
 
+data class RealAuditLabState(
+    val detectedNetwork: LocalNetworkInfo? = null,
+    val isLanScanning: Boolean = false,
+    val lanScannedCount: Int = 0,
+    val lanHosts: List<LanHostResult> = emptyList(),
+    val lanError: String? = null,
+    val selectedPortTargetIp: String = "",
+    val isPortScanning: Boolean = false,
+    val portsScannedCount: Int = 0,
+    val portResults: List<TcpPortScanResult> = emptyList(),
+    val portError: String? = null,
+    val webAuditUrl: String = "https://cloudflare.com",
+    val isWebAuditing: Boolean = false,
+    val webAuditResult: WebSecurityAuditResult? = null,
+    val webAuditError: String? = null,
+    val dnsQueryDomain: String = "cloudflare.com",
+    val isDnsQuerying: Boolean = false,
+    val dnsBundle: DnsLookupBundle? = null,
+    val dnsError: String? = null,
+    val detectedGatewayIp: String = "",
+    val isRouterAuditing: Boolean = false,
+    val routerAuditResult: RouterGatewayAuditResult? = null,
+    val routerAuditError: String? = null,
+    val isLocalServerRunning: Boolean = false,
+    val localServerPort: Int = LocalVulnerableHttpServer.DEFAULT_PORT,
+    val localServerLogs: List<String> = emptyList(),
+    val localServerLastResponse: LocalHttpResponse? = null,
+    val solvedLocalServerIds: Set<String> = emptySet(),
+    val isBruteAuditing: Boolean = false,
+    val localServerError: String? = null
+)
+
 data class CyberLabUiState(
     val modules: List<CourseModule> = CyberCourseRepository.getModules(),
     val cheatSheetItems: List<CheatSheetItem> = CyberAdvancedModules.getCheatSheetItems(),
@@ -135,7 +190,33 @@ data class CyberLabUiState(
     val certificateHolderName: String = "",
     val certificateFolio: String = "",
     val certificateScore: Int = 0,
-    val certificateDate: String = ""
+    val certificateDate: String = "",
+    val ctfChallenges: List<CtfChallenge> = CtfRepository.getChallenges(),
+    val solvedCtfIds: Set<String> = emptySet(),
+    val unlockedCtfHints: Set<String> = emptySet(),
+    val activeCtfMission: ActiveCtfMission? = null,
+    val lastDetectedFlagInConsole: String? = null,
+    val capturedPackets: List<SimulatedPacket> = PacketInspectorRepository.getCapturedPackets(),
+    val inspectedPacketIds: Set<String> = emptySet(),
+    val dailyCompletedDates: Set<String> = emptySet(),
+    val dailyStreakCount: Int = 0,
+    val dailyBestScore: Int = 0,
+    val dailyRoundsCompleted: Int = 0,
+    val pentestMachines: List<PentestTargetMachine> = PentestSandboxRepository.getTargetMachines(),
+    val pentestCryptoAudits: List<PentestCryptoAudit> = PentestSandboxRepository.getCryptoAudits(),
+    val pentestSolvedIds: Set<String> = emptySet(),
+    val pentestRemediatedIds: Set<String> = emptySet(),
+    val levelZeroCompleted: Boolean = false,
+    val homeAuditChecklistIds: Set<String> = emptySet(),
+    val redTeamPythonLabIds: Set<String> = emptySet(),
+    val adSolvedStepIds: Set<String> = emptySet(),
+    val c2CompletedIds: Set<String> = emptySet(),
+    val mitreCompletedIds: Set<String> = emptySet(),
+    val socNoiseLevel: Int = 0,
+    val selectedRoadmapLevel: Int = 1,
+    val realAuditLab: RealAuditLabState = RealAuditLabState(),
+    val updateCheckState: AppUpdateCheckState = AppUpdateCheckState.Idle,
+    val updateBannerDismissed: Boolean = false
 ) {
     val totalLessonsCount: Int
         get() = modules.sumOf { it.lessons.size }
@@ -145,6 +226,45 @@ data class CyberLabUiState(
 
     val courseProgress: Float
         get() = if (totalLessonsCount == 0) 0f else completedLessonsCount.toFloat() / totalLessonsCount.toFloat()
+
+    // Structured 4-Level Red Team Roadmap Progress (0f..1f)
+    val level1Progress: Float
+        get() {
+            val introDone = if (levelZeroCompleted) 1 else 0
+            val mod1And2 = modules.take(2).flatMap { it.lessons }
+            val modDone = mod1And2.count { it.id in completedLessonIds }
+            val total = 1 + mod1And2.size
+            return if (total == 0) 0f else ((introDone + modDone).toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        }
+
+    val level2Progress: Float
+        get() {
+            val localChallengesDone = realAuditLab.solvedLocalServerIds.size.coerceAtMost(4)
+            val checklistDone = homeAuditChecklistIds.size.coerceAtMost(5)
+            val simKeys = listOf("sim:phishing", "sim:websec", "sim:metadata").count { it in awardedXpKeys }
+            val total = 4 + 5 + 3
+            return ((localChallengesDone + checklistDone + simKeys).toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        }
+
+    val level3Progress: Float
+        get() {
+            val workshopDone = redTeamPythonLabIds.size.coerceAtMost(4)
+            val ctfDone = solvedCtfIds.size.coerceAtMost(ctfChallenges.size)
+            val total = 4 + ctfChallenges.size
+            return if (total == 0) 0f else ((workshopDone + ctfDone).toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        }
+
+    val level4Progress: Float
+        get() {
+            val adDone = adSolvedStepIds.size.coerceAtMost(4)
+            val c2Done = c2CompletedIds.size.coerceAtMost(3)
+            val mitreDone = mitreCompletedIds.size.coerceAtMost(7)
+            val total = 4 + 3 + 7
+            return ((adDone + c2Done + mitreDone).toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        }
+
+    val overallAcademyProgress: Float
+        get() = ((level1Progress + level2Progress + level3Progress + level4Progress) / 4f).coerceIn(0f, 1f)
 
     val allModulesCompleted: Boolean
         get() = totalLessonsCount > 0 && completedLessonsCount >= totalLessonsCount
@@ -162,6 +282,12 @@ data class CyberLabUiState(
     val rankInfo: CyberRankInfo
         get() = CyberAdvancedModules.computeRankInfo(xpPoints)
 
+    val analystRankProgress: AnalystRankProgress
+        get() = DailyChallengeRepository.computeAnalystRank(xpPoints)
+
+    val isDailyCompletedToday: Boolean
+        get() = DailyChallengeRepository.todayKey() in dailyCompletedDates
+
     val badges: List<CyberBadge>
         get() = CyberAdvancedModules.computeBadges(
             completedLessons = completedLessonIds,
@@ -170,7 +296,11 @@ data class CyberLabUiState(
             solvedChallengesCount = solvedChallengesCount,
             solvedForensicCasesCount = forensicCases.count { it.isSolved },
             androidChecklistDone = androidChecklistItems.isNotEmpty() && checkedAndroidChecklistIds.size >= androidChecklistItems.size,
-            certificateEarned = hasEarnedDiploma
+            certificateEarned = hasEarnedDiploma,
+            solvedCtfCount = solvedCtfIds.size,
+            inspectedPacketsCount = inspectedPacketIds.size,
+            dailyRoundsCompleted = dailyRoundsCompleted,
+            pentestRemediatedCount = pentestRemediatedIds.size
         )
 }
 
@@ -185,6 +315,13 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
     private val chatHistory = mutableListOf<Content>()
     private var activeMentorJob: Job? = null
     private var activeChallengeJob: Job? = null
+    private var activeLanScanJob: Job? = null
+    private var activePortScanJob: Job? = null
+    private var activeWebAuditJob: Job? = null
+    private var activeDnsJob: Job? = null
+    private var activeRouterAuditJob: Job? = null
+    private var activeLocalServerClientJob: Job? = null
+    private var localHttpServer: LocalVulnerableHttpServer? = null
     private var terminalSeq = 2L
 
     init {
@@ -193,6 +330,8 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                 applyPersistedState(saved)
             }
         }
+        // Silent startup check for newer GitHub releases (neka160925-code/CyberEdu)
+        checkForAppUpdates(isAutomaticStartup = true)
     }
 
     private fun applyPersistedState(saved: PersistedCyberState) {
@@ -215,11 +354,15 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
             val syncedActiveLab = current.activeLessonLab?.let { lab ->
                 if (lab.lessonId in saved.validatedLabLessonIds) lab.copy(isValidated = true) else lab
             }
+            val syncedActiveCtf = current.activeCtfMission?.let { ctf ->
+                if (ctf.ctfId in saved.solvedCtfIds || ctf.ctfId in saved.pentestSolvedIds) ctf.copy(isSolved = true) else ctf
+            }
             current.copy(
                 completedLessonIds = saved.completedLessonIds,
                 validatedLabLessonIds = saved.validatedLabLessonIds,
                 passedQuizLessonIds = saved.passedQuizLessonIds,
                 activeLessonLab = syncedActiveLab,
+                activeCtfMission = syncedActiveCtf,
                 xpPoints = saved.xpPoints,
                 awardedXpKeys = saved.awardedXpKeys,
                 solvedChallengesCount = saved.solvedChallengesCount,
@@ -231,7 +374,24 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                 certificateHolderName = saved.certificateHolderName,
                 certificateFolio = saved.certificateFolio,
                 certificateScore = saved.certificateScore,
-                certificateDate = saved.certificateDate
+                certificateDate = saved.certificateDate,
+                solvedCtfIds = saved.solvedCtfIds,
+                unlockedCtfHints = saved.unlockedCtfHints,
+                inspectedPacketIds = saved.inspectedPacketIds,
+                dailyCompletedDates = saved.dailyCompletedDates,
+                dailyStreakCount = saved.dailyStreakCount,
+                dailyBestScore = saved.dailyBestScore,
+                dailyRoundsCompleted = saved.dailyRoundsCompleted,
+                pentestSolvedIds = saved.pentestSolvedIds,
+                pentestRemediatedIds = saved.pentestRemediatedIds,
+                levelZeroCompleted = saved.levelZeroCompleted,
+                homeAuditChecklistIds = saved.homeAuditChecklistIds,
+                redTeamPythonLabIds = saved.redTeamPythonLabIds,
+                adSolvedStepIds = saved.adSolvedStepIds,
+                c2CompletedIds = saved.c2CompletedIds,
+                mitreCompletedIds = saved.mitreCompletedIds,
+                socNoiseLevel = saved.socNoiseLevel,
+                selectedRoadmapLevel = saved.selectedRoadmapLevel
             )
         }
 
@@ -329,6 +489,794 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
 
     fun clearActiveLessonLab() {
         _uiState.update { it.copy(activeLessonLab = null) }
+    }
+
+    // --- CTF Missions Actions ---
+    fun startCtfInPython(challenge: CtfChallenge) {
+        val alreadySolved = challenge.id in _uiState.value.solvedCtfIds
+        _uiState.update {
+            it.copy(
+                activeLessonLab = null,
+                activeCtfMission = ActiveCtfMission(
+                    ctfId = challenge.id,
+                    title = challenge.title,
+                    categoryLabel = challenge.category.label,
+                    expectedFlag = challenge.expectedFlag,
+                    isSolved = alreadySolved
+                ),
+                lastDetectedFlagInConsole = if (alreadySolved) challenge.expectedFlag else null,
+                consoleMode = ConsoleMode.PYTHON,
+                pythonCode = challenge.starterPythonCode,
+                pythonHasError = false,
+                pythonOutput = "Reto CTF Nivel ${challenge.level}: '${challenge.title}' cargado.\nPulsa 'Ejecutar Python' para obtener la bandera FLAG{...} y validarla automáticamente."
+            )
+        }
+        viewModelScope.launch {
+            prefsRepo.savePythonCode(challenge.starterPythonCode)
+        }
+    }
+
+    fun dismissActiveCtfMission() {
+        _uiState.update { it.copy(activeCtfMission = null, lastDetectedFlagInConsole = null) }
+    }
+
+    fun unlockCtfHint(ctfId: String, hintIndex: Int) {
+        viewModelScope.launch {
+            prefsRepo.unlockCtfHint(ctfId, hintIndex)
+        }
+    }
+
+    fun submitCtfFlag(ctfId: String, submittedFlag: String): Boolean {
+        val challenge = _uiState.value.ctfChallenges.find { it.id == ctfId } ?: return false
+        val isValid = CtfRepository.validateFlag(challenge, submittedFlag)
+        if (isValid) {
+            _uiState.update { current ->
+                current.copy(
+                    solvedCtfIds = current.solvedCtfIds + ctfId,
+                    activeCtfMission = current.activeCtfMission?.let { active ->
+                        if (active.ctfId == ctfId) active.copy(isSolved = true) else active
+                    },
+                    lastDetectedFlagInConsole = if (current.activeCtfMission?.ctfId == ctfId) {
+                        challenge.expectedFlag
+                    } else current.lastDetectedFlagInConsole
+                )
+            }
+            viewModelScope.launch {
+                val newlySolved = prefsRepo.markCtfSolved(ctfId, challenge.xpReward)
+                if (newlySolved) {
+                    showXpNotice("+${challenge.xpReward} XP · ¡Bandera capturada: ${challenge.expectedFlag}!")
+                } else {
+                    showXpNotice("¡Bandera verificada: ${challenge.expectedFlag}!")
+                }
+            }
+        }
+        return isValid
+    }
+
+    // --- Mini-Wireshark Packet Inspector ---
+    fun recordPacketAudited(packetId: String) {
+        val total = _uiState.value.capturedPackets.size
+        viewModelScope.launch {
+            val xp = prefsRepo.recordPacketClassified(packetId, total)
+            if (xp > 0) {
+                showXpNotice("+$xp XP · Paquete auditado correctamente en Mini-Wireshark")
+            }
+        }
+    }
+
+    // --- Daily 5-Question Timed SOC Challenge ---
+    fun recordDailyChallengeFinished(correctCount: Int, speedBonusXp: Int) {
+        val today = DailyChallengeRepository.todayKey()
+        viewModelScope.launch {
+            val xp = prefsRepo.recordDailyChallengeResult(today, correctCount, speedBonusXp)
+            if (xp > 0) {
+                showXpNotice("+$xp XP · Reto Diario completado ($correctCount/5 aciertos)")
+            }
+        }
+    }
+
+    // --- Ethical Hacking & Pentesting Sandbox ---
+    fun startPentestCryptoInPython(audit: PentestCryptoAudit) {
+        val challenge = audit.ctfChallenge
+        val alreadySolved = audit.id in _uiState.value.pentestSolvedIds
+        _uiState.update {
+            it.copy(
+                activeLessonLab = null,
+                activeCtfMission = ActiveCtfMission(
+                    ctfId = audit.id,
+                    title = audit.title,
+                    categoryLabel = "Pentest Python",
+                    expectedFlag = challenge.expectedFlag,
+                    isSolved = alreadySolved
+                ),
+                lastDetectedFlagInConsole = if (alreadySolved) challenge.expectedFlag else null,
+                consoleMode = ConsoleMode.PYTHON,
+                pythonCode = challenge.starterPythonCode,
+                pythonHasError = false,
+                pythonOutput = "Reto Pentest Cripto #${audit.number}: '${audit.title}' cargado.\nPulsa 'Ejecutar Python' para auditar y capturar la bandera automáticamente."
+            )
+        }
+        viewModelScope.launch {
+            prefsRepo.savePythonCode(challenge.starterPythonCode)
+        }
+    }
+
+    fun submitPentestFlag(targetId: String, submittedFlag: String): Boolean {
+        val cleaned = submittedFlag.trim()
+        val machine = _uiState.value.pentestMachines.find { it.id == targetId }
+        val cryptoAudit = _uiState.value.pentestCryptoAudits.find { it.id == targetId }
+        val expected = machine?.expectedFlag ?: cryptoAudit?.ctfChallenge?.expectedFlag ?: return false
+        val xpReward = machine?.flagXp ?: cryptoAudit?.ctfChallenge?.xpReward ?: 120
+
+        val isValid = cleaned.equals(expected, ignoreCase = true)
+        if (isValid) {
+            _uiState.update { current ->
+                current.copy(
+                    pentestSolvedIds = current.pentestSolvedIds + targetId,
+                    activeCtfMission = current.activeCtfMission?.let { active ->
+                        if (active.ctfId == targetId) active.copy(isSolved = true) else active
+                    },
+                    lastDetectedFlagInConsole = if (current.activeCtfMission?.ctfId == targetId) expected else current.lastDetectedFlagInConsole
+                )
+            }
+            viewModelScope.launch {
+                val newly = prefsRepo.markPentestFlagCaptured(targetId, xpReward)
+                if (newly) {
+                    showXpNotice("+$xpReward XP · ¡Bandera Sandbox capturada! Completa la Ficha de Remediación.")
+                } else {
+                    showXpNotice("¡Bandera verificada: $expected!")
+                }
+            }
+        }
+        return isValid
+    }
+
+    fun submitPentestRemediation(
+        targetId: String,
+        selectedSeverity: FindingSeverity,
+        selectedFixIndex: Int
+    ): Boolean {
+        val machine = _uiState.value.pentestMachines.find { it.id == targetId }
+        val cryptoAudit = _uiState.value.pentestCryptoAudits.find { it.id == targetId }
+        val remediation = machine?.remediation ?: cryptoAudit?.remediation ?: return false
+        val bonusXp = machine?.reportBonusXp ?: cryptoAudit?.reportBonusXp ?: 75
+
+        val ok = selectedSeverity == remediation.expectedSeverity &&
+            selectedFixIndex == remediation.correctFixIndex
+        if (ok) {
+            _uiState.update { current ->
+                current.copy(pentestRemediatedIds = current.pentestRemediatedIds + targetId)
+            }
+            viewModelScope.launch {
+                val newly = prefsRepo.markPentestRemediationCompleted(targetId, bonusXp)
+                if (newly) {
+                    showXpNotice("+$bonusXp XP extra · Ficha de Remediación Ética aprobada")
+                }
+            }
+        }
+        return ok
+    }
+
+    fun markLevelZeroCompleted() {
+        _uiState.update { it.copy(levelZeroCompleted = true) }
+        viewModelScope.launch {
+            val newly = prefsRepo.markLevelZeroCompleted()
+            if (newly) {
+                showXpNotice("+100 XP · ¡Nivel 0 completado! Ya dominas los fundamentos clave.")
+            }
+        }
+    }
+
+    // --- Real Network & Server Audit Lab ---
+    fun refreshLocalNetworkInfo() {
+        val detected = RealNetworkAuditEngine.detectLocalNetwork(getApplication())
+        val gateway = RealNetworkAuditEngine.detectGatewayIp(getApplication())
+        _uiState.update { current ->
+            val defaultTarget = current.realAuditLab.selectedPortTargetIp.ifBlank {
+                gateway ?: detected?.let { "${it.subnetPrefix}.1" } ?: ""
+            }
+            val resolvedGateway = current.realAuditLab.detectedGatewayIp.ifBlank {
+                gateway ?: detected?.let { "${it.subnetPrefix}.1" } ?: "192.168.1.1"
+            }
+            current.copy(
+                realAuditLab = current.realAuditLab.copy(
+                    detectedNetwork = detected,
+                    detectedGatewayIp = resolvedGateway,
+                    selectedPortTargetIp = defaultTarget,
+                    lanError = if (detected == null) {
+                        "No se detectó una interfaz Wi-Fi/LAN IPv4 activa. Conéctate a tu Wi-Fi local y vuelve a intentar."
+                    } else null
+                )
+            )
+        }
+    }
+
+    fun updateGatewayIpInput(ip: String) {
+        _uiState.update {
+            it.copy(realAuditLab = it.realAuditLab.copy(detectedGatewayIp = ip, routerAuditError = null))
+        }
+    }
+
+    fun auditDetectedGateway(gatewayOverride: String? = null) {
+        val target = (gatewayOverride ?: _uiState.value.realAuditLab.detectedGatewayIp).trim()
+        if (!RealNetworkAuditEngine.isValidIpv4(target)) {
+            _uiState.update {
+                it.copy(
+                    realAuditLab = it.realAuditLab.copy(
+                        routerAuditError = "Introduce una IP de puerta de enlace válida (ej. 192.168.1.254 o 192.168.1.1)."
+                    )
+                )
+            }
+            return
+        }
+        activeRouterAuditJob?.cancel()
+        _uiState.update {
+            it.copy(
+                realAuditLab = it.realAuditLab.copy(
+                    detectedGatewayIp = target,
+                    isRouterAuditing = true,
+                    routerAuditError = null
+                )
+            )
+        }
+        activeRouterAuditJob = viewModelScope.launch {
+            try {
+                val res = RealNetworkAuditEngine.auditRouterGateway(target)
+                _uiState.update {
+                    it.copy(
+                        realAuditLab = it.realAuditLab.copy(
+                            isRouterAuditing = false,
+                            routerAuditResult = res,
+                            routerAuditError = null
+                        )
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        realAuditLab = it.realAuditLab.copy(
+                            isRouterAuditing = false,
+                            routerAuditError = e.localizedMessage ?: "No se pudo auditar el router."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    // --- Local Vulnerable HTTP Server (127.0.0.1:8085) ---
+    fun startLocalTargetServer() {
+        if (localHttpServer?.isRunning == true) return
+        val server = LocalVulnerableHttpServer(
+            port = LocalVulnerableHttpServer.DEFAULT_PORT,
+            onRequestLogged = { line ->
+                _uiState.update { state ->
+                    state.copy(
+                        realAuditLab = state.realAuditLab.copy(
+                            localServerLogs = (state.realAuditLab.localServerLogs + line).takeLast(25)
+                        )
+                    )
+                }
+            }
+        )
+        server.start().onSuccess { boundPort ->
+            localHttpServer = server
+            _uiState.update {
+                it.copy(
+                    realAuditLab = it.realAuditLab.copy(
+                        isLocalServerRunning = true,
+                        localServerPort = boundPort,
+                        localServerError = null
+                    )
+                )
+            }
+            // Fetch landing page immediately in mini-browser
+            sendLocalServerRequest("GET", "/")
+        }.onFailure { err ->
+            // Fallback to ephemeral loopback port if 8085 is busy
+            val fallbackServer = LocalVulnerableHttpServer(
+                port = 0,
+                onRequestLogged = { line ->
+                    _uiState.update { state ->
+                        state.copy(
+                            realAuditLab = state.realAuditLab.copy(
+                                localServerLogs = (state.realAuditLab.localServerLogs + line).takeLast(25)
+                            )
+                        )
+                    }
+                }
+            )
+            fallbackServer.start().onSuccess { boundPort ->
+                localHttpServer = fallbackServer
+                _uiState.update {
+                    it.copy(
+                        realAuditLab = it.realAuditLab.copy(
+                            isLocalServerRunning = true,
+                            localServerPort = boundPort,
+                            localServerError = null
+                        )
+                    )
+                }
+                sendLocalServerRequest("GET", "/")
+            }.onFailure { err2 ->
+                _uiState.update {
+                    it.copy(
+                        realAuditLab = it.realAuditLab.copy(
+                            isLocalServerRunning = false,
+                            localServerError = err2.localizedMessage ?: err.localizedMessage ?: "No se pudo iniciar el servidor local."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun stopLocalTargetServer() {
+        activeLocalServerClientJob?.cancel()
+        localHttpServer?.stop()
+        localHttpServer = null
+        _uiState.update {
+            it.copy(
+                realAuditLab = it.realAuditLab.copy(
+                    isLocalServerRunning = false,
+                    isBruteAuditing = false
+                )
+            )
+        }
+    }
+
+    fun sendLocalServerRequest(
+        method: String,
+        endpoint: String,
+        params: Map<String, String> = emptyMap()
+    ) {
+        val srv = localHttpServer
+        if (srv == null || !srv.isRunning) {
+            _uiState.update {
+                it.copy(
+                    realAuditLab = it.realAuditLab.copy(
+                        localServerError = "Enciende primero el Blanco Local (127.0.0.1:8085)."
+                    )
+                )
+            }
+            return
+        }
+        activeLocalServerClientJob?.cancel()
+        activeLocalServerClientJob = viewModelScope.launch {
+            srv.sendClientRequest(method, endpoint, params).onSuccess { resp ->
+                handleLocalServerResponse(resp)
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        realAuditLab = it.realAuditLab.copy(
+                            localServerError = err.localizedMessage ?: "Error enviando petición al servidor local."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun runControlledAdminDictionaryAudit() {
+        val srv = localHttpServer
+        if (srv == null || !srv.isRunning) {
+            _uiState.update {
+                it.copy(
+                    realAuditLab = it.realAuditLab.copy(
+                        localServerError = "Enciende primero el Blanco Local (127.0.0.1:8085)."
+                    )
+                )
+            }
+            return
+        }
+        activeLocalServerClientJob?.cancel()
+        _uiState.update {
+            it.copy(realAuditLab = it.realAuditLab.copy(isBruteAuditing = true, localServerError = null))
+        }
+        activeLocalServerClientJob = viewModelScope.launch {
+            try {
+                for (candidate in LocalVulnerableHttpServer.controlledWeakWordlist) {
+                    val res = srv.sendClientRequest(
+                        method = "POST",
+                        endpoint = "/admin",
+                        formParams = mapOf("user" to "admin", "pass" to candidate)
+                    ).getOrNull()
+                    if (res != null) {
+                        handleLocalServerResponse(res)
+                        if (res.capturedChallengeId == LocalVulnerableHttpServer.CHALLENGE_ADMIN) {
+                            break
+                        }
+                    }
+                }
+            } finally {
+                _uiState.update {
+                    it.copy(realAuditLab = it.realAuditLab.copy(isBruteAuditing = false))
+                }
+            }
+        }
+    }
+
+    private fun handleLocalServerResponse(resp: LocalHttpResponse) {
+        val capturedId = resp.capturedChallengeId
+        _uiState.update { current ->
+            val updatedSolved = if (capturedId != null) {
+                current.realAuditLab.solvedLocalServerIds + capturedId
+            } else {
+                current.realAuditLab.solvedLocalServerIds
+            }
+            current.copy(
+                realAuditLab = current.realAuditLab.copy(
+                    localServerLastResponse = resp,
+                    solvedLocalServerIds = updatedSolved,
+                    localServerError = null
+                )
+            )
+        }
+        if (capturedId != null) {
+            viewModelScope.launch {
+                val awarded = prefsRepo.awardXpOnce("local_srv:$capturedId", 90)
+                if (awarded) {
+                    showXpNotice("+90 XP · ¡Reto en Blanco Local 127.0.0.1 superado! Revisa el parche.")
+                }
+            }
+        }
+    }
+
+    fun toggleHomeAuditChecklistStep(stepId: String) {
+        val total = RealNetworkAuditEngine.getHomeAuditChecklist().size
+        viewModelScope.launch {
+            val bonusAwarded = prefsRepo.toggleHomeAuditChecklistItem(stepId, total)
+            if (bonusAwarded) {
+                showXpNotice("+100 XP · ¡Checklist de 5 Pasos de Auditoría Doméstica completado!")
+            }
+        }
+    }
+
+    // --- 4-Level Red Team Academy Actions (Niveles 3 & 4) ---
+    fun selectRoadmapLevel(level: Int) {
+        _uiState.update { it.copy(selectedRoadmapLevel = level.coerceIn(1, 4)) }
+        viewModelScope.launch {
+            prefsRepo.setSelectedRoadmapLevel(level)
+        }
+    }
+
+    fun launchRedTeamPythonLab(lab: com.example.data.RedTeamPythonLab) {
+        _uiState.update {
+            it.copy(
+                consoleMode = ConsoleMode.PYTHON,
+                pythonCode = lab.starterCode,
+                pythonHasError = false,
+                pythonOutput = "Taller Red Team · Lab ${lab.number} ('${lab.title}') cargado.\nPulsa 'Ejecutar Python' en Skulpt para validarlo."
+            )
+        }
+        viewModelScope.launch {
+            prefsRepo.savePythonCode(lab.starterCode)
+        }
+    }
+
+    fun applyAdTacticalChoice(stepId: String, option: com.example.data.AdTacticalOption) {
+        viewModelScope.launch {
+            val newlySolved = prefsRepo.recordAdStepAndNoise(
+                stepId = if (option.isStealthy) stepId else null,
+                noiseDelta = option.noiseDelta
+            )
+            if (newlySolved) {
+                showXpNotice("+75 XP · ¡Fase Active Directory superada con sigilo!")
+            }
+        }
+    }
+
+    fun markC2ModuleCompleted(moduleId: String, label: String) {
+        viewModelScope.launch {
+            val newlyDone = prefsRepo.markC2ModuleCompleted(moduleId)
+            if (newlyDone) {
+                showXpNotice("+50 XP · ¡Módulo '$label' completado!")
+            }
+        }
+    }
+
+    fun applyMitreChoice(mission: com.example.data.MitreTacticMission, isStealthy: Boolean) {
+        val delta = if (isStealthy) mission.stealthyNoiseDelta else mission.noisyNoiseDelta
+        viewModelScope.launch {
+            val newlyDone = prefsRepo.recordMitreChoice(
+                missionId = if (isStealthy) mission.id else null,
+                noiseDelta = delta
+            )
+            if (newlyDone) {
+                showXpNotice("+50 XP · ¡Táctica ${mission.tacticId} (${mission.tacticName}) completada!")
+            }
+        }
+    }
+
+    fun resetSocNoise() {
+        viewModelScope.launch {
+            prefsRepo.resetSocNoiseLevel()
+            showXpNotice("Medidor SOC calibrado a 0%. Listo para continuar con sigilo.")
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        localHttpServer?.stop()
+        localHttpServer = null
+    }
+
+    fun startLanScan() {
+        activeLanScanJob?.cancel()
+        val detected = RealNetworkAuditEngine.detectLocalNetwork(getApplication())
+        if (detected == null) {
+            _uiState.update {
+                it.copy(
+                    realAuditLab = it.realAuditLab.copy(
+                        detectedNetwork = null,
+                        isLanScanning = false,
+                        lanError = "Conéctate a una red Wi-Fi local para detectar tu subred (ej. 192.168.1.x)."
+                    )
+                )
+            }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                realAuditLab = it.realAuditLab.copy(
+                    detectedNetwork = detected,
+                    isLanScanning = true,
+                    lanScannedCount = 0,
+                    lanHosts = emptyList(),
+                    lanError = null,
+                    selectedPortTargetIp = it.realAuditLab.selectedPortTargetIp.ifBlank { "${detected.subnetPrefix}.1" }
+                )
+            )
+        }
+
+        activeLanScanJob = viewModelScope.launch {
+            try {
+                val hosts = RealNetworkAuditEngine.scanLanSubnet(detected) { scanned, found ->
+                    _uiState.update { state ->
+                        val updatedHosts = if (found != null) {
+                            (state.realAuditLab.lanHosts + found)
+                                .distinctBy { it.ip }
+                                .sortedBy { it.ip.substringAfterLast('.').toIntOrNull() ?: 999 }
+                        } else {
+                            state.realAuditLab.lanHosts
+                        }
+                        state.copy(
+                            realAuditLab = state.realAuditLab.copy(
+                                lanScannedCount = scanned,
+                                lanHosts = updatedHosts
+                            )
+                        )
+                    }
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        realAuditLab = state.realAuditLab.copy(
+                            isLanScanning = false,
+                            lanScannedCount = 254,
+                            lanHosts = hosts
+                        )
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "LAN scan error", e)
+                _uiState.update { state ->
+                    state.copy(
+                        realAuditLab = state.realAuditLab.copy(
+                            isLanScanning = false,
+                            lanError = e.localizedMessage ?: "Error al escanear la red local."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun cancelLanScan() {
+        activeLanScanJob?.cancel()
+        _uiState.update {
+            it.copy(realAuditLab = it.realAuditLab.copy(isLanScanning = false))
+        }
+    }
+
+    fun setPortScanTargetIp(ip: String) {
+        _uiState.update {
+            it.copy(realAuditLab = it.realAuditLab.copy(selectedPortTargetIp = ip, portError = null))
+        }
+    }
+
+    fun startTcpPortScan(targetIpOverride: String? = null) {
+        val targetIp = (targetIpOverride ?: _uiState.value.realAuditLab.selectedPortTargetIp).trim()
+        if (!RealNetworkAuditEngine.isValidIpv4(targetIp)) {
+            _uiState.update {
+                it.copy(
+                    realAuditLab = it.realAuditLab.copy(
+                        selectedPortTargetIp = targetIp,
+                        portError = "Introduce una dirección IPv4 válida (ej. 192.168.1.1)."
+                    )
+                )
+            }
+            return
+        }
+
+        activePortScanJob?.cancel()
+        _uiState.update {
+            it.copy(
+                realAuditLab = it.realAuditLab.copy(
+                    selectedPortTargetIp = targetIp,
+                    isPortScanning = true,
+                    portsScannedCount = 0,
+                    portResults = emptyList(),
+                    portError = null
+                )
+            )
+        }
+
+        activePortScanJob = viewModelScope.launch {
+            try {
+                val allResults = RealNetworkAuditEngine.scanCommonTcpPorts(targetIp) { completed, _ ->
+                    _uiState.update { state ->
+                        state.copy(
+                            realAuditLab = state.realAuditLab.copy(portsScannedCount = completed)
+                        )
+                    }
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        realAuditLab = state.realAuditLab.copy(
+                            isPortScanning = false,
+                            portsScannedCount = RealNetworkAuditEngine.commonTcpPorts.size,
+                            portResults = allResults
+                        )
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "TCP port scan error", e)
+                _uiState.update { state ->
+                    state.copy(
+                        realAuditLab = state.realAuditLab.copy(
+                            isPortScanning = false,
+                            portError = e.localizedMessage ?: "No se pudo completar el escaneo TCP."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateWebAuditUrl(url: String) {
+        _uiState.update {
+            it.copy(realAuditLab = it.realAuditLab.copy(webAuditUrl = url, webAuditError = null))
+        }
+    }
+
+    fun runWebSecurityAudit(urlOverride: String? = null) {
+        val target = (urlOverride ?: _uiState.value.realAuditLab.webAuditUrl).trim()
+        if (target.isEmpty()) {
+            _uiState.update {
+                it.copy(realAuditLab = it.realAuditLab.copy(webAuditError = "Introduce una URL HTTPS para auditar."))
+            }
+            return
+        }
+        activeWebAuditJob?.cancel()
+        _uiState.update {
+            it.copy(
+                realAuditLab = it.realAuditLab.copy(
+                    webAuditUrl = target,
+                    isWebAuditing = true,
+                    webAuditError = null
+                )
+            )
+        }
+
+        activeWebAuditJob = viewModelScope.launch {
+            val result = RealNetworkAuditEngine.auditWebSecurityAndSsl(target)
+            result.onSuccess { audit ->
+                _uiState.update {
+                    it.copy(
+                        realAuditLab = it.realAuditLab.copy(
+                            isWebAuditing = false,
+                            webAuditResult = audit,
+                            webAuditError = null
+                        )
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        realAuditLab = it.realAuditLab.copy(
+                            isWebAuditing = false,
+                            webAuditError = err.localizedMessage ?: "No se pudo conectar por HTTPS al servidor."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateDnsDomain(domain: String) {
+        _uiState.update {
+            it.copy(realAuditLab = it.realAuditLab.copy(dnsQueryDomain = domain, dnsError = null))
+        }
+    }
+
+    fun runDnsOverHttpsQuery(domainOverride: String? = null) {
+        val target = (domainOverride ?: _uiState.value.realAuditLab.dnsQueryDomain).trim()
+        if (target.isEmpty()) {
+            _uiState.update {
+                it.copy(realAuditLab = it.realAuditLab.copy(dnsError = "Introduce un dominio válido (ej. cloudflare.com)."))
+            }
+            return
+        }
+        activeDnsJob?.cancel()
+        _uiState.update {
+            it.copy(
+                realAuditLab = it.realAuditLab.copy(
+                    dnsQueryDomain = target,
+                    isDnsQuerying = true,
+                    dnsError = null
+                )
+            )
+        }
+
+        activeDnsJob = viewModelScope.launch {
+            val res = RealNetworkAuditEngine.queryDnsOverHttps(target)
+            res.onSuccess { bundle ->
+                _uiState.update {
+                    it.copy(
+                        realAuditLab = it.realAuditLab.copy(
+                            isDnsQuerying = false,
+                            dnsBundle = bundle,
+                            dnsError = null
+                        )
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        realAuditLab = it.realAuditLab.copy(
+                            isDnsQuerying = false,
+                            dnsError = err.localizedMessage ?: "No se pudieron consultar los registros DNS."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    // --- GitHub Releases Update Checker ---
+    fun checkForAppUpdates(isAutomaticStartup: Boolean = false) {
+        if (_uiState.value.updateCheckState is AppUpdateCheckState.Checking) return
+        if (!isAutomaticStartup) {
+            _uiState.update {
+                it.copy(
+                    updateCheckState = AppUpdateCheckState.Checking,
+                    updateBannerDismissed = false
+                )
+            }
+        }
+
+        viewModelScope.launch {
+            val state = GitHubUpdateChecker.checkLatestRelease(BuildConfig.VERSION_NAME)
+            _uiState.update { current ->
+                // On automatic startup, stay quiet on offline/network errors
+                if (isAutomaticStartup && state is AppUpdateCheckState.Error) {
+                    current
+                } else {
+                    current.copy(updateCheckState = state)
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateBanner() {
+        _uiState.update { it.copy(updateBannerDismissed = true) }
     }
 
     fun consumePendingTerminalCommand() {
@@ -648,6 +1596,33 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                         outcome.lessonJustCompleted -> showXpNotice("+${outcome.xpEarned} XP · ¡Clase completada al 100%!")
                         outcome.xpEarned > 0 -> showXpNotice("+${outcome.xpEarned} XP · ${activeLab.validationRule.successMessage}")
                         else -> showXpNotice(activeLab.validationRule.successMessage)
+                    }
+                }
+            }
+        }
+
+        val activeCtf = _uiState.value.activeCtfMission
+        if (activeCtf != null && !hasError) {
+            val extracted = CtfRepository.extractFlagFromOutput(finalOutput)
+            val matched = (extracted != null && extracted.equals(activeCtf.expectedFlag, ignoreCase = true)) ||
+                finalOutput.contains(activeCtf.expectedFlag, ignoreCase = true)
+            if (matched) {
+                if (activeCtf.ctfId.startsWith("pc_")) {
+                    submitPentestFlag(activeCtf.ctfId, activeCtf.expectedFlag)
+                } else {
+                    submitCtfFlag(activeCtf.ctfId, activeCtf.expectedFlag)
+                }
+            }
+        }
+
+        if (!hasError) {
+            com.example.data.RedTeamPythonLabsRepository.getLabs().forEach { rtLab ->
+                if (finalOutput.contains(rtLab.expectedOutputMarker)) {
+                    viewModelScope.launch {
+                        val newlyCompleted = prefsRepo.markRedTeamPythonLabCompleted(rtLab.id)
+                        if (newlyCompleted) {
+                            showXpNotice("+75 XP · ¡Lab ${rtLab.number} (${rtLab.title}) validado en Skulpt!")
+                        }
                     }
                 }
             }

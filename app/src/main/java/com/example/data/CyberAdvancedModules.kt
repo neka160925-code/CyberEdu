@@ -8,14 +8,23 @@ import com.example.model.PracticeTarget
 import com.example.model.PythonTemplate
 import com.example.model.RouterLabState
 
+enum class PhishingSignal(val label: String) {
+    FAKE_DOMAIN("Dominio falso / Typosquatting"),
+    REDIRECT_OR_SHORTENER("Redirección o acortador"),
+    URGENCY_FEAR("Urgencia o miedo artificial"),
+    INSECURE_HTTP_OR_FILE("HTTP inseguro o descarga .exe")
+}
+
 data class PhishingCase(
     val id: String,
     val channel: String,
     val sender: String,
     val subject: String,
     val body: String,
+    val visibleLinkText: String,
     val urlPreview: String,
     val isPhishing: Boolean,
+    val expectedSignals: Set<PhishingSignal>,
     val redFlags: List<String>,
     val explanation: String
 )
@@ -78,8 +87,12 @@ object CyberAdvancedModules {
         routerLab: RouterLabState,
         solvedChallengesCount: Int,
         solvedForensicCasesCount: Int = 0,
+        solvedCtfCount: Int = 0,
         androidChecklistDone: Boolean = false,
-        certificateEarned: Boolean = false
+        certificateEarned: Boolean = false,
+        inspectedPacketsCount: Int = 0,
+        dailyRoundsCompleted: Int = 0,
+        pentestRemediatedCount: Int = 0
     ): List<CyberBadge> {
         val pythonLessonsDone = listOf("m2_l1", "m2_l2", "m2_l3", "m2_l4", "m2_l5").all { it in completedLessons }
         return listOf(
@@ -148,6 +161,30 @@ object CyberAdvancedModules {
                 title = "Investigador Forense",
                 description = "Resuelve los 3 Casos Prácticos de investigación",
                 unlocked = solvedForensicCasesCount >= 3
+            ),
+            CyberBadge(
+                id = "badge_ctf_hunter",
+                title = "Cazador CTF",
+                description = "Captura al menos 3 banderas FLAG{...} en la Arena CTF",
+                unlocked = solvedCtfCount >= 3
+            ),
+            CyberBadge(
+                id = "badge_packet_analyst",
+                title = "Analista de Paquetes",
+                description = "Audita los 8 paquetes en el Inspector Mini-Wireshark",
+                unlocked = inspectedPacketsCount >= 8 || "pkt:all_complete" in awardedKeys
+            ),
+            CyberBadge(
+                id = "badge_daily_soc",
+                title = "Racha SOC",
+                description = "Completa un Reto Diario cronometrado de 5 preguntas",
+                unlocked = dailyRoundsCompleted > 0
+            ),
+            CyberBadge(
+                id = "badge_ethical_pentester",
+                title = "Auditor Ético Sandbox",
+                description = "Captura banderas y completa 3 fichas de remediación ética",
+                unlocked = pentestRemediatedCount >= 3
             ),
             CyberBadge(
                 id = "badge_graduate",
@@ -326,10 +363,16 @@ for nombre, contenido in archivos_en_router.items():
             sender = "soporte@banc0-seguro-alerta.com",
             subject = "URGENTE: Tu cuenta será suspendida en 2 horas",
             body = "Detectamos un acceso no autorizado. Verifica tu identidad y contraseña inmediatamente aquí para evitar el bloqueo definitivo.",
+            visibleLinkText = "https://www.mibanco.com/verificar",
             urlPreview = "http://banc0-seguro-alerta.com/verificar-clave",
             isPhishing = true,
+            expectedSignals = setOf(
+                PhishingSignal.FAKE_DOMAIN,
+                PhishingSignal.URGENCY_FEAR,
+                PhishingSignal.INSECURE_HTTP_OR_FILE
+            ),
             redFlags = listOf(
-                "Typosquatting: escribe 'banc0' con cero",
+                "Typosquatting: escribe 'banc0' con cero en lugar de 'o'",
                 "Usa HTTP sin cifrado (sin candado HTTPS)",
                 "Presiona con urgencia artificial ('2 horas')"
             ),
@@ -341,11 +384,13 @@ for nombre, contenido in archivos_en_router.items():
             sender = "no-reply@accounts.google.com",
             subject = "Nuevo inicio de sesión en dispositivo Pixel",
             body = "Se inició sesión en tu cuenta. Si fuiste tú, no necesitas hacer nada. Si no fuiste tú, revisa tu actividad entrando desde la configuración de tu cuenta.",
+            visibleLinkText = "https://myaccount.google.com/security-checkup",
             urlPreview = "https://myaccount.google.com/security-checkup",
             isPhishing = false,
+            expectedSignals = emptySet(),
             redFlags = listOf(
                 "Dominio oficial exacto: accounts.google.com y myaccount.google.com",
-                "Usa HTTPS válido",
+                "Usa HTTPS válido y sin redirecciones ocultas",
                 "No pide contraseña por enlace ni amenaza con cierre inmediato"
             ),
             explanation = "Es Legítimo: el dominio raíz es exactamente google.com y te invita a revisar tu cuenta sin pedir contraseñas en un formulario sospechoso."
@@ -356,14 +401,19 @@ for nombre, contenido in archivos_en_router.items():
             sender = "+34 600 918 221",
             subject = "Paquete retenido en aduana",
             body = "Tu envío está retenido por falta de pago de 1,99 EUR. Paga aquí ahora o se devolverá hoy mismo.",
+            visibleLinkText = "Rastrear y pagar envío ahora",
             urlPreview = "https://bit.ly/3xPaqueteUrgente",
             isPhishing = true,
+            expectedSignals = setOf(
+                PhishingSignal.REDIRECT_OR_SHORTENER,
+                PhishingSignal.URGENCY_FEAR
+            ),
             redFlags = listOf(
                 "Remitente móvil personal desconocido",
-                "Enlace acortado (bit.ly) que oculta el sitio destino",
-                "Solicita pago rápido con tarjeta por una cantidad pequeña"
+                "Enlace acortado (bit.ly) que oculta la redirección final",
+                "Presiona con devolución inmediata hoy mismo"
             ),
-            explanation = "Es Smishing (Phishing por SMS): busca capturar los datos de tu tarjeta usando un cobro mínimo y un enlace acortado."
+            explanation = "Es Smishing (Phishing por SMS): busca capturar los datos de tu tarjeta usando un cobro mínimo, urgencia y un enlace acortado."
         ),
         PhishingCase(
             id = "ph_4",
@@ -371,29 +421,58 @@ for nombre, contenido in archivos_en_router.items():
             sender = "admin@router-actualizacion-192.xyz",
             subject = "Actualización obligatoria de Firmware Módem",
             body = "Descarga e instala este archivo urgente para corregir el Wi-Fi de tu casa e ingresa tu clave de administrador.",
+            visibleLinkText = "Descargar actualización oficial router",
             urlPreview = "http://router-actualizacion-192.xyz/firmware.exe",
             isPhishing = true,
+            expectedSignals = setOf(
+                PhishingSignal.FAKE_DOMAIN,
+                PhishingSignal.URGENCY_FEAR,
+                PhishingSignal.INSECURE_HTTP_OR_FILE
+            ),
             redFlags = listOf(
                 "Dominio externo .xyz imitando la IP local 192.168.x.x",
                 "Pide descargar un ejecutable sospechoso (.exe) por HTTP",
                 "Los routers se actualizan desde su panel local oficial, nunca por correo"
             ),
-            explanation = "Es Phishing / Malware: ningún fabricante te envía firmware por correo desde un dominio .xyz."
+            explanation = "Es Phishing / Malware: ningún fabricante te envía firmware ejecutable por correo desde un dominio .xyz."
         ),
         PhishingCase(
             id = "ph_5",
+            channel = "Correo Corporativo Simulado",
+            sender = "facturacion@pagos-clientes.top",
+            subject = "Confirmación de factura vencida · Último aviso",
+            body = "Haz clic en el enlace oficial de tu portal bancario para cancelar el cargo automático programado para esta noche.",
+            visibleLinkText = "https://portal.banco-nacional.com/cancelar",
+            urlPreview = "https://banco-nacional.com.acceso-seguro.top/redir?next=robo-sesion",
+            isPhishing = true,
+            expectedSignals = setOf(
+                PhishingSignal.FAKE_DOMAIN,
+                PhishingSignal.REDIRECT_OR_SHORTENER,
+                PhishingSignal.URGENCY_FEAR
+            ),
+            redFlags = listOf(
+                "El texto visible dice banco-nacional.com, pero el dominio real es acceso-seguro.top",
+                "Usa parámetro de redirección (?next=...) hacia una página falsa",
+                "Crea presión con un cargo automático 'esta noche'"
+            ),
+            explanation = "Es Phishing con redirección y subdominio engañoso: siempre inspecciona el destino real del enlace antes de pulsar."
+        ),
+        PhishingCase(
+            id = "ph_6",
             channel = "Aviso Interno",
             sender = "seguridad@cyberlab.edu",
             subject = "Recordatorio mensual de cambio de clave Wi-Fi",
             body = "Recuerda revisar los dispositivos conectados en tu router local 192.168.1.254 y mantener activo WPA2-AES o WPA3.",
+            visibleLinkText = "https://cyberlab.edu/guias/hardening-wifi",
             urlPreview = "https://cyberlab.edu/guias/hardening-wifi",
             isPhishing = false,
+            expectedSignals = emptySet(),
             redFlags = listOf(
-                "Consejo educativo preventivo sin enlaces raros",
+                "Consejo educativo preventivo sin redirecciones ocultas",
                 "Dominio coherente y HTTPS",
                 "No solicita contraseñas, PIN ni descargas urgentes"
             ),
-            explanation = "Es Legítimo: es un recordatorio educativo seguro que no pide credenciales ni usa presión."
+            explanation = "Es Legítimo: es un recordatorio educativo seguro que coincide con su dominio oficial y no pide credenciales."
         )
     )
 

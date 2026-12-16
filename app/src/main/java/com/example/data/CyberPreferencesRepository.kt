@@ -38,7 +38,24 @@ data class PersistedCyberState(
     val certificateHolderName: String = "",
     val certificateFolio: String = "",
     val certificateScore: Int = 0,
-    val certificateDate: String = ""
+    val certificateDate: String = "",
+    val solvedCtfIds: Set<String> = emptySet(),
+    val unlockedCtfHints: Set<String> = emptySet(),
+    val inspectedPacketIds: Set<String> = emptySet(),
+    val dailyCompletedDates: Set<String> = emptySet(),
+    val dailyStreakCount: Int = 0,
+    val dailyBestScore: Int = 0,
+    val dailyRoundsCompleted: Int = 0,
+    val pentestSolvedIds: Set<String> = emptySet(),
+    val pentestRemediatedIds: Set<String> = emptySet(),
+    val levelZeroCompleted: Boolean = false,
+    val homeAuditChecklistIds: Set<String> = emptySet(),
+    val redTeamPythonLabIds: Set<String> = emptySet(),
+    val adSolvedStepIds: Set<String> = emptySet(),
+    val c2CompletedIds: Set<String> = emptySet(),
+    val mitreCompletedIds: Set<String> = emptySet(),
+    val socNoiseLevel: Int = 0,
+    val selectedRoadmapLevel: Int = 1
 )
 
 class CyberPreferencesRepository(private val context: Context) {
@@ -67,6 +84,23 @@ class CyberPreferencesRepository(private val context: Context) {
         val CERT_FOLIO = stringPreferencesKey("cert_folio")
         val CERT_SCORE = intPreferencesKey("cert_score")
         val CERT_DATE = stringPreferencesKey("cert_date")
+        val SOLVED_CTF_IDS = stringSetPreferencesKey("solved_ctf_ids")
+        val UNLOCKED_CTF_HINTS = stringSetPreferencesKey("unlocked_ctf_hints")
+        val INSPECTED_PACKET_IDS = stringSetPreferencesKey("inspected_packet_ids")
+        val DAILY_COMPLETED_DATES = stringSetPreferencesKey("daily_completed_dates")
+        val DAILY_STREAK_COUNT = intPreferencesKey("daily_streak_count")
+        val DAILY_BEST_SCORE = intPreferencesKey("daily_best_score")
+        val DAILY_ROUNDS_COMPLETED = intPreferencesKey("daily_rounds_completed")
+        val PENTEST_SOLVED_IDS = stringSetPreferencesKey("pentest_solved_ids")
+        val PENTEST_REMEDIATED_IDS = stringSetPreferencesKey("pentest_remediated_ids")
+        val LEVEL_ZERO_COMPLETED = booleanPreferencesKey("level_zero_completed")
+        val HOME_AUDIT_CHECKLIST_IDS = stringSetPreferencesKey("home_audit_checklist_ids")
+        val RED_TEAM_PYTHON_LAB_IDS = stringSetPreferencesKey("red_team_python_lab_ids")
+        val AD_SOLVED_STEP_IDS = stringSetPreferencesKey("ad_solved_step_ids")
+        val C2_COMPLETED_IDS = stringSetPreferencesKey("c2_completed_ids")
+        val MITRE_COMPLETED_IDS = stringSetPreferencesKey("mitre_completed_ids")
+        val SOC_NOISE_LEVEL = intPreferencesKey("soc_noise_level")
+        val SELECTED_ROADMAP_LEVEL = intPreferencesKey("selected_roadmap_level")
     }
 
     val stateFlow: Flow<PersistedCyberState> = context.cyberDataStore.data.map { prefs ->
@@ -95,7 +129,24 @@ class CyberPreferencesRepository(private val context: Context) {
             certificateHolderName = prefs[Keys.CERT_HOLDER_NAME] ?: "",
             certificateFolio = prefs[Keys.CERT_FOLIO] ?: "",
             certificateScore = prefs[Keys.CERT_SCORE] ?: 0,
-            certificateDate = prefs[Keys.CERT_DATE] ?: ""
+            certificateDate = prefs[Keys.CERT_DATE] ?: "",
+            solvedCtfIds = prefs[Keys.SOLVED_CTF_IDS] ?: emptySet(),
+            unlockedCtfHints = prefs[Keys.UNLOCKED_CTF_HINTS] ?: emptySet(),
+            inspectedPacketIds = prefs[Keys.INSPECTED_PACKET_IDS] ?: emptySet(),
+            dailyCompletedDates = prefs[Keys.DAILY_COMPLETED_DATES] ?: emptySet(),
+            dailyStreakCount = prefs[Keys.DAILY_STREAK_COUNT] ?: 0,
+            dailyBestScore = prefs[Keys.DAILY_BEST_SCORE] ?: 0,
+            dailyRoundsCompleted = prefs[Keys.DAILY_ROUNDS_COMPLETED] ?: 0,
+            pentestSolvedIds = prefs[Keys.PENTEST_SOLVED_IDS] ?: emptySet(),
+            pentestRemediatedIds = prefs[Keys.PENTEST_REMEDIATED_IDS] ?: emptySet(),
+            levelZeroCompleted = prefs[Keys.LEVEL_ZERO_COMPLETED] ?: false,
+            homeAuditChecklistIds = prefs[Keys.HOME_AUDIT_CHECKLIST_IDS] ?: emptySet(),
+            redTeamPythonLabIds = prefs[Keys.RED_TEAM_PYTHON_LAB_IDS] ?: emptySet(),
+            adSolvedStepIds = prefs[Keys.AD_SOLVED_STEP_IDS] ?: emptySet(),
+            c2CompletedIds = prefs[Keys.C2_COMPLETED_IDS] ?: emptySet(),
+            mitreCompletedIds = prefs[Keys.MITRE_COMPLETED_IDS] ?: emptySet(),
+            socNoiseLevel = prefs[Keys.SOC_NOISE_LEVEL] ?: 0,
+            selectedRoadmapLevel = (prefs[Keys.SELECTED_ROADMAP_LEVEL] ?: 1).coerceIn(1, 4)
         )
     }
 
@@ -126,6 +177,251 @@ class CyberPreferencesRepository(private val context: Context) {
             }
         }
         return awarded
+    }
+
+    suspend fun markCtfSolved(ctfId: String, xpReward: Int): Boolean {
+        var newlySolved = false
+        context.cyberDataStore.edit { prefs ->
+            val currentSolved = prefs[Keys.SOLVED_CTF_IDS] ?: emptySet()
+            if (ctfId !in currentSolved) {
+                prefs[Keys.SOLVED_CTF_IDS] = currentSolved + ctfId
+                newlySolved = true
+            }
+            val key = "ctf:$ctfId"
+            val currentKeys = prefs[Keys.AWARDED_XP_KEYS] ?: emptySet()
+            if (key !in currentKeys) {
+                prefs[Keys.AWARDED_XP_KEYS] = currentKeys + key
+                prefs[Keys.XP_POINTS] = (prefs[Keys.XP_POINTS] ?: 0) + xpReward
+            }
+        }
+        return newlySolved
+    }
+
+    suspend fun unlockCtfHint(ctfId: String, hintIndex: Int) {
+        context.cyberDataStore.edit { prefs ->
+            val key = "$ctfId:$hintIndex"
+            val current = prefs[Keys.UNLOCKED_CTF_HINTS] ?: emptySet()
+            if (key !in current) {
+                prefs[Keys.UNLOCKED_CTF_HINTS] = current + key
+            }
+        }
+    }
+
+    suspend fun recordPacketClassified(packetId: String, totalPackets: Int): Int {
+        var xpEarned = 0
+        context.cyberDataStore.edit { prefs ->
+            val current = prefs[Keys.INSPECTED_PACKET_IDS] ?: emptySet()
+            val updated = current + packetId
+            prefs[Keys.INSPECTED_PACKET_IDS] = updated
+
+            val awardedKeys = (prefs[Keys.AWARDED_XP_KEYS] ?: emptySet()).toMutableSet()
+            var xp = prefs[Keys.XP_POINTS] ?: 0
+            val pktKey = "pkt:$packetId"
+            if (pktKey !in awardedKeys) {
+                awardedKeys.add(pktKey)
+                xp += 15
+                xpEarned += 15
+            }
+            if (updated.size >= totalPackets && "pkt:all_complete" !in awardedKeys) {
+                awardedKeys.add("pkt:all_complete")
+                xp += 50
+                xpEarned += 50
+            }
+            prefs[Keys.AWARDED_XP_KEYS] = awardedKeys
+            prefs[Keys.XP_POINTS] = xp
+        }
+        return xpEarned
+    }
+
+    suspend fun recordDailyChallengeResult(
+        dateKey: String,
+        correctCount: Int,
+        speedBonusXp: Int
+    ): Int {
+        var xpEarned = 0
+        context.cyberDataStore.edit { prefs ->
+            val dates = prefs[Keys.DAILY_COMPLETED_DATES] ?: emptySet()
+            val isFirstToday = dateKey !in dates
+            if (isFirstToday) {
+                prefs[Keys.DAILY_COMPLETED_DATES] = dates + dateKey
+                prefs[Keys.DAILY_STREAK_COUNT] = (prefs[Keys.DAILY_STREAK_COUNT] ?: 0) + 1
+            }
+            val prevBest = prefs[Keys.DAILY_BEST_SCORE] ?: 0
+            if (correctCount > prevBest) {
+                prefs[Keys.DAILY_BEST_SCORE] = correctCount
+            }
+            prefs[Keys.DAILY_ROUNDS_COMPLETED] = (prefs[Keys.DAILY_ROUNDS_COMPLETED] ?: 0) + 1
+
+            val baseXp = correctCount * 20 + speedBonusXp + if (isFirstToday) 50 else 0
+            val cappedXp = if (isFirstToday) baseXp else (correctCount * 10 + speedBonusXp / 2)
+            xpEarned = cappedXp.coerceAtLeast(0)
+            prefs[Keys.XP_POINTS] = (prefs[Keys.XP_POINTS] ?: 0) + xpEarned
+        }
+        return xpEarned
+    }
+
+    suspend fun markPentestFlagCaptured(targetId: String, xpReward: Int): Boolean {
+        var newlyCaptured = false
+        context.cyberDataStore.edit { prefs ->
+            val solved = prefs[Keys.PENTEST_SOLVED_IDS] ?: emptySet()
+            if (targetId !in solved) {
+                prefs[Keys.PENTEST_SOLVED_IDS] = solved + targetId
+                newlyCaptured = true
+            }
+            val key = "pentest_flag:$targetId"
+            val keys = prefs[Keys.AWARDED_XP_KEYS] ?: emptySet()
+            if (key !in keys) {
+                prefs[Keys.AWARDED_XP_KEYS] = keys + key
+                prefs[Keys.XP_POINTS] = (prefs[Keys.XP_POINTS] ?: 0) + xpReward
+            }
+        }
+        return newlyCaptured
+    }
+
+    suspend fun markPentestRemediationCompleted(targetId: String, bonusXp: Int): Boolean {
+        var newlyCompleted = false
+        context.cyberDataStore.edit { prefs ->
+            val remediated = prefs[Keys.PENTEST_REMEDIATED_IDS] ?: emptySet()
+            if (targetId !in remediated) {
+                prefs[Keys.PENTEST_REMEDIATED_IDS] = remediated + targetId
+                newlyCompleted = true
+            }
+            val key = "pentest_fix:$targetId"
+            val keys = prefs[Keys.AWARDED_XP_KEYS] ?: emptySet()
+            if (key !in keys) {
+                prefs[Keys.AWARDED_XP_KEYS] = keys + key
+                prefs[Keys.XP_POINTS] = (prefs[Keys.XP_POINTS] ?: 0) + bonusXp
+            }
+        }
+        return newlyCompleted
+    }
+
+    suspend fun markLevelZeroCompleted(): Boolean {
+        var newlyCompleted = false
+        context.cyberDataStore.edit { prefs ->
+            val already = prefs[Keys.LEVEL_ZERO_COMPLETED] ?: false
+            if (!already) {
+                prefs[Keys.LEVEL_ZERO_COMPLETED] = true
+                newlyCompleted = true
+            }
+            val key = "level_zero_done"
+            val keys = prefs[Keys.AWARDED_XP_KEYS] ?: emptySet()
+            if (key !in keys) {
+                prefs[Keys.AWARDED_XP_KEYS] = keys + key
+                prefs[Keys.XP_POINTS] = (prefs[Keys.XP_POINTS] ?: 0) + 100
+            }
+        }
+        return newlyCompleted
+    }
+
+    suspend fun toggleHomeAuditChecklistItem(stepId: String, totalSteps: Int): Boolean {
+        var allCompletedBonusAwarded = false
+        context.cyberDataStore.edit { prefs ->
+            val current = prefs[Keys.HOME_AUDIT_CHECKLIST_IDS] ?: emptySet()
+            val updated = if (stepId in current) current - stepId else current + stepId
+            prefs[Keys.HOME_AUDIT_CHECKLIST_IDS] = updated
+            if (updated.size >= totalSteps) {
+                val keys = prefs[Keys.AWARDED_XP_KEYS] ?: emptySet()
+                if ("home_audit_5_steps" !in keys) {
+                    prefs[Keys.AWARDED_XP_KEYS] = keys + "home_audit_5_steps"
+                    prefs[Keys.XP_POINTS] = (prefs[Keys.XP_POINTS] ?: 0) + 100
+                    allCompletedBonusAwarded = true
+                }
+            }
+        }
+        return allCompletedBonusAwarded
+    }
+
+    suspend fun markRedTeamPythonLabCompleted(labId: String): Boolean {
+        var newlyCompleted = false
+        context.cyberDataStore.edit { prefs ->
+            val current = prefs[Keys.RED_TEAM_PYTHON_LAB_IDS] ?: emptySet()
+            if (labId !in current) {
+                prefs[Keys.RED_TEAM_PYTHON_LAB_IDS] = current + labId
+                newlyCompleted = true
+            }
+            val key = "rt_py:$labId"
+            val keys = prefs[Keys.AWARDED_XP_KEYS] ?: emptySet()
+            if (key !in keys) {
+                prefs[Keys.AWARDED_XP_KEYS] = keys + key
+                prefs[Keys.XP_POINTS] = (prefs[Keys.XP_POINTS] ?: 0) + 75
+            }
+        }
+        return newlyCompleted
+    }
+
+    suspend fun recordAdStepAndNoise(stepId: String?, noiseDelta: Int): Boolean {
+        var newlySolved = false
+        context.cyberDataStore.edit { prefs ->
+            val currentNoise = prefs[Keys.SOC_NOISE_LEVEL] ?: 0
+            prefs[Keys.SOC_NOISE_LEVEL] = (currentNoise + noiseDelta).coerceIn(0, 100)
+            if (stepId != null) {
+                val solved = prefs[Keys.AD_SOLVED_STEP_IDS] ?: emptySet()
+                if (stepId !in solved) {
+                    prefs[Keys.AD_SOLVED_STEP_IDS] = solved + stepId
+                    newlySolved = true
+                }
+                val key = "rt_ad:$stepId"
+                val keys = prefs[Keys.AWARDED_XP_KEYS] ?: emptySet()
+                if (key !in keys) {
+                    prefs[Keys.AWARDED_XP_KEYS] = keys + key
+                    prefs[Keys.XP_POINTS] = (prefs[Keys.XP_POINTS] ?: 0) + 75
+                }
+            }
+        }
+        return newlySolved
+    }
+
+    suspend fun markC2ModuleCompleted(moduleId: String): Boolean {
+        var newlyCompleted = false
+        context.cyberDataStore.edit { prefs ->
+            val current = prefs[Keys.C2_COMPLETED_IDS] ?: emptySet()
+            if (moduleId !in current) {
+                prefs[Keys.C2_COMPLETED_IDS] = current + moduleId
+                newlyCompleted = true
+            }
+            val key = "rt_c2:$moduleId"
+            val keys = prefs[Keys.AWARDED_XP_KEYS] ?: emptySet()
+            if (key !in keys) {
+                prefs[Keys.AWARDED_XP_KEYS] = keys + key
+                prefs[Keys.XP_POINTS] = (prefs[Keys.XP_POINTS] ?: 0) + 50
+            }
+        }
+        return newlyCompleted
+    }
+
+    suspend fun recordMitreChoice(missionId: String?, noiseDelta: Int): Boolean {
+        var newlySolved = false
+        context.cyberDataStore.edit { prefs ->
+            val currentNoise = prefs[Keys.SOC_NOISE_LEVEL] ?: 0
+            prefs[Keys.SOC_NOISE_LEVEL] = (currentNoise + noiseDelta).coerceIn(0, 100)
+            if (missionId != null) {
+                val completed = prefs[Keys.MITRE_COMPLETED_IDS] ?: emptySet()
+                if (missionId !in completed) {
+                    prefs[Keys.MITRE_COMPLETED_IDS] = completed + missionId
+                    newlySolved = true
+                }
+                val key = "rt_mitre:$missionId"
+                val keys = prefs[Keys.AWARDED_XP_KEYS] ?: emptySet()
+                if (key !in keys) {
+                    prefs[Keys.AWARDED_XP_KEYS] = keys + key
+                    prefs[Keys.XP_POINTS] = (prefs[Keys.XP_POINTS] ?: 0) + 50
+                }
+            }
+        }
+        return newlySolved
+    }
+
+    suspend fun resetSocNoiseLevel() {
+        context.cyberDataStore.edit { prefs ->
+            prefs[Keys.SOC_NOISE_LEVEL] = 0
+        }
+    }
+
+    suspend fun setSelectedRoadmapLevel(level: Int) {
+        context.cyberDataStore.edit { prefs ->
+            prefs[Keys.SELECTED_ROADMAP_LEVEL] = level.coerceIn(1, 4)
+        }
     }
 
     data class LessonMilestoneOutcome(

@@ -18,6 +18,17 @@ object SimulatedTerminalEngine {
             return TerminalCommandResult(output = "")
         }
 
+        val lowerAll = trimmed.lowercase()
+        when {
+            lowerAll.contains("10.10.20.11") ->
+                return PentestSandboxRepository.executeSandboxCommand("pm_01_web_corp", trimmed)
+            lowerAll.contains("10.10.20.22") ->
+                return PentestSandboxRepository.executeSandboxCommand("pm_02_internal_api", trimmed)
+            lowerAll.contains("10.10.20.33") || lowerAll.startsWith("sudo -l") ||
+                lowerAll.contains("/etc/crontab") || lowerAll.contains("/var/backups/audit_flag") ->
+                return PentestSandboxRepository.executeSandboxCommand("pm_03_linux_perms", trimmed)
+        }
+
         val parts = trimmed.split(Regex("\\s+"))
         val cmd = parts[0].lowercase()
         val args = parts.drop(1)
@@ -43,6 +54,7 @@ object SimulatedTerminalEngine {
                   grep <patrón> <arch>  Filtra líneas sospechosas en archivos de log
                   sha256sum <archivo>   Calcula huella SHA-256 de un archivo del lab
                   exiftool <imagen>     Inspecciona metadatos EXIF y GPS simulados
+                  dirb / sudo -l        Herramientas de auditoría para Sandbox Pentest (10.10.20.x)
                   clear                 Limpia la pantalla de la terminal
                 """.trimIndent()
             )

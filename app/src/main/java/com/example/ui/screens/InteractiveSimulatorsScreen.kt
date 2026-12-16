@@ -7,6 +7,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.ImageSearch
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Phishing
@@ -72,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.CyberAdvancedModules
+import com.example.data.PhishingSignal
 import com.example.ui.components.CyberCard
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.TerminalCodeBox
@@ -93,7 +97,7 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 // 1. SIMULADOR INTERACTIVO: ¿REAL O PHISHING?
 // =========================================================================
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PhishingSimulatorScreen(
     onBack: () -> Unit,
@@ -101,6 +105,8 @@ fun PhishingSimulatorScreen(
 ) {
     val cases = remember { CyberAdvancedModules.getPhishingCases() }
     val answers = remember { mutableStateMapOf<String, Boolean>() }
+    val inspectedUrls = remember { mutableStateMapOf<String, Boolean>() }
+    val selectedSignalsMap = remember { mutableStateMapOf<String, Set<PhishingSignal>>() }
     val correctCount = cases.count { c -> answers[c.id] == c.isPhishing }
     val allAnswered = answers.size == cases.size
 
@@ -111,7 +117,7 @@ fun PhishingSimulatorScreen(
                 title = {
                     Column {
                         Text("Módulo 5 · Ingeniería Social", style = MaterialTheme.typography.labelSmall, color = CyberCyan)
-                        Text("Simulador: ¿Real o Phishing?", style = MaterialTheme.typography.titleMedium)
+                        Text("Simulador: Detección de Phishing", style = MaterialTheme.typography.titleMedium)
                     }
                 },
                 navigationIcon = {
@@ -144,7 +150,7 @@ fun PhishingSimulatorScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Phishing, contentDescription = null, tint = CyberCyan)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Analiza cada mensaje y decide", style = MaterialTheme.typography.titleMedium)
+                                Text("Inspecciona remitente, URL y señales", style = MaterialTheme.typography.titleMedium)
                             }
                             StatusBadge(
                                 text = "$correctCount/${cases.size} aciertos",
@@ -154,7 +160,7 @@ fun PhishingSimulatorScreen(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Fíjate bien en el remitente, la URL de destino y si intentan presionarte con urgencia.",
+                            text = "1) Revisa el texto visible y despliega la URL real de destino para detectar redirecciones. 2) Marca las señales de alerta que encuentres. 3) Decide si es Real o Phishing.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -164,6 +170,10 @@ fun PhishingSimulatorScreen(
                 items(cases, key = { it.id }) { item ->
                     val chosen = answers[item.id]
                     val isRight = chosen != null && chosen == item.isPhishing
+                    val isUrlInspected = inspectedUrls[item.id] == true || chosen != null
+                    val selectedSignals = selectedSignalsMap[item.id] ?: emptySet()
+                    val hasRedirectMismatch = item.visibleLinkText != item.urlPreview &&
+                        !item.urlPreview.startsWith("Sin enlace", ignoreCase = true)
                     val border = when {
                         chosen == null -> CyberBorder
                         isRight -> CyberGreen.copy(alpha = 0.65f)
@@ -179,31 +189,118 @@ fun PhishingSimulatorScreen(
                             StatusBadge(item.channel, CyberCyan, CyberCyanContainer)
                             if (chosen != null) {
                                 StatusBadge(
-                                    text = if (isRight) "Correcto" else "Revisa pistas",
+                                    text = if (isRight) "Veredicto Correcto" else "Revisa pistas",
                                     accentColor = if (isRight) CyberGreen else CyberRed,
                                     containerColor = if (isRight) CyberGreenContainer else CyberRedContainer
                                 )
                             }
                         }
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text("De: ${item.sender}", fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall, color = CyberAmber)
+                        Text(
+                            text = "De: ${item.sender}",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CyberAmber
+                        )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(item.subject, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(item.body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Enlace visible vs Destino real (simula pasar cursor / mantener pulsado)
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = CyberBackground,
                             border = BorderStroke(1.dp, CyberBorder)
                         ) {
-                            Text(
-                                text = "Enlace: ${item.urlPreview}",
-                                modifier = Modifier.padding(10.dp),
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = CyberCyan
-                            )
+                            Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Link, contentDescription = null, tint = CyberCyan, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Enlace visible: ${item.visibleLinkText}",
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CyberCyan
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = { inspectedUrls[item.id] = !(inspectedUrls[item.id] ?: false) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("phishing_inspect_url_${item.id}"),
+                                    border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.5f))
+                                ) {
+                                    Icon(Icons.Default.Visibility, contentDescription = null, tint = CyberCyan, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isUrlInspected) "Destino real desplegado" else "Inspeccionar destino real (URL / Redirección)",
+                                        color = CyberCyan
+                                    )
+                                }
+                                if (isUrlInspected) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (hasRedirectMismatch) CyberAmberContainer.copy(alpha = 0.4f) else CyberSurfaceElevated,
+                                        border = BorderStroke(1.dp, if (hasRedirectMismatch) CyberAmber else CyberBorder)
+                                    ) {
+                                        Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+                                            Text(
+                                                text = "Destino real: ${item.urlPreview}",
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (hasRedirectMismatch) CyberAmber else CyberGreen
+                                            )
+                                            if (hasRedirectMismatch) {
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Text(
+                                                    text = "Ojo: El texto visible no coincide con la URL real de destino.",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = CyberAmber
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Selector interactivo de señales de alerta
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "Marca las señales de alerta que detectes:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            PhishingSignal.entries.forEach { signal ->
+                                val isSelected = signal in selectedSignals
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        val next = if (isSelected) selectedSignals - signal else selectedSignals + signal
+                                        selectedSignalsMap[item.id] = next
+                                    },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("phishing_signal_${item.id}_${signal.name.lowercase()}"),
+                                    label = { Text(signal.label, style = MaterialTheme.typography.labelSmall) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = CyberSurfaceElevated,
+                                        selectedContainerColor = CyberAmberContainer,
+                                        selectedLabelColor = CyberAmber,
+                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
@@ -240,14 +337,38 @@ fun PhishingSimulatorScreen(
 
                         if (chosen != null) {
                             Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = item.explanation,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (isRight) CyberGreen else CyberAmber
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            item.redFlags.forEach { flag ->
-                                Text("• $flag", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val matchedSignals = selectedSignals.intersect(item.expectedSignals)
+                            val signalSummary = if (item.expectedSignals.isEmpty()) {
+                                if (selectedSignals.isEmpty()) {
+                                    "Señales: Perfecto, no marcaste falsas alarmas en un mensaje legítimo."
+                                } else {
+                                    "Señales: Este mensaje era legítimo (no tenía señales reales de phishing)."
+                                }
+                            } else {
+                                "Señales clave detectadas: ${matchedSignals.size}/${item.expectedSignals.size} (${item.expectedSignals.joinToString(" · ") { it.label }})"
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isRight) CyberGreenContainer.copy(alpha = 0.35f) else CyberAmberContainer.copy(alpha = 0.35f),
+                                border = BorderStroke(1.dp, if (isRight) CyberGreen.copy(alpha = 0.6f) else CyberAmber.copy(alpha = 0.6f))
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+                                    Text(
+                                        text = item.explanation,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                        color = if (isRight) CyberGreen else CyberAmber
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = signalSummary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CyberCyan
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    item.redFlags.forEach { flag ->
+                                        Text("• $flag", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                             }
                         }
                     }
@@ -275,7 +396,7 @@ fun PhishingSimulatorScreen(
 }
 
 // =========================================================================
-// 2. SIMULADOR INTERACTIVO: SEGURIDAD WEB (SQL INJECTION & XSS SIMULADO)
+// 2. LABORATORIO INTERACTIVO WEB (SQLi Y XSS DEFENSIVO)
 // =========================================================================
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -292,24 +413,30 @@ fun WebSecuritySimScreen(
     var sqlTestedVulnerable by remember { mutableStateOf(false) }
     var sqlTestedSecure by remember { mutableStateOf(false) }
 
-    var xssSearchInput by remember { mutableStateOf("<script>alert('XSS')</script>") }
-    var xssTested by remember { mutableStateOf(false) }
+    var xssSearchInput by remember { mutableStateOf("<script>alert('Cookie robada')</script>") }
+    var xssTestedVulnerable by remember { mutableStateOf(false) }
+    var xssTestedSecure by remember { mutableStateOf(false) }
 
     val escapedUser = sqlUserInput.replace("'", "''")
-    val vulnerableQuery = "SELECT * FROM usuarios WHERE user = '$sqlUserInput' AND pass = '$sqlPassInput';"
-    val safeQuery = "SELECT * FROM usuarios WHERE user = ? AND pass = ?;  -- Parámetros: [\"$sqlUserInput\", \"***\"]"
+    val vulnerableQuery = "SELECT id, user, role FROM usuarios\nWHERE user = '$sqlUserInput'\n  AND pass = '$sqlPassInput';"
+    val safeQuery = "SELECT id, user, role FROM usuarios\nWHERE user = ? AND pass = ?;\n-- Parámetros enlazados seguros: [\"$sqlUserInput\", \"***\"]"
     val sqliBypassed = !isSecureCode && (
         sqlUserInput.contains("' OR '1'='1", ignoreCase = true) ||
-            sqlUserInput.contains("' OR 1=1", ignoreCase = true)
+            sqlUserInput.contains("' OR 1=1", ignoreCase = true) ||
+            sqlUserInput.contains("UNION SELECT", ignoreCase = true) ||
+            sqlUserInput.contains("'--", ignoreCase = true)
         )
 
     val sanitizedXss = xssSearchInput
+        .replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
+        .replace("'", "&#39;")
     val xssTriggered = !isSecureCode && (
         xssSearchInput.contains("<script", ignoreCase = true) ||
-            xssSearchInput.contains("onerror=", ignoreCase = true)
+            xssSearchInput.contains("onerror=", ignoreCase = true) ||
+            xssSearchInput.contains("onload=", ignoreCase = true)
         )
 
     Scaffold(
@@ -318,8 +445,8 @@ fun WebSecuritySimScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Módulo 6 · Seguridad Web", style = MaterialTheme.typography.labelSmall, color = CyberCyan)
-                        Text("Laboratorio SQLi y XSS Simulado", style = MaterialTheme.typography.titleMedium)
+                        Text("Laboratorio Interactivo Web · Sandbox Seguro", style = MaterialTheme.typography.labelSmall, color = CyberCyan)
+                        Text("SQLi y XSS Defensivo", style = MaterialTheme.typography.titleMedium)
                     }
                 },
                 navigationIcon = {
@@ -349,71 +476,112 @@ fun WebSecuritySimScreen(
                             onClick = { mode = 0 },
                             shape = SegmentedButtonDefaults.itemShape(0, 2),
                             modifier = Modifier.testTag("websec_tab_sqli")
-                        ) { Text("SQL Injection") }
+                        ) { Text("Login · SQL Injection") }
                         SegmentedButton(
                             selected = mode == 1,
                             onClick = { mode = 1 },
                             shape = SegmentedButtonDefaults.itemShape(1, 2),
                             modifier = Modifier.testTag("websec_tab_xss")
-                        ) { Text("XSS Reflejado") }
+                        ) { Text("Buscador · XSS") }
                     }
                 }
 
+                // Comparador Modo Vulnerable vs Modo Protegido
                 item {
                     CyberCard(
-                        borderColor = if (isSecureCode) CyberGreen.copy(alpha = 0.6f) else CyberRed.copy(alpha = 0.6f)
+                        borderColor = if (isSecureCode) CyberGreen.copy(alpha = 0.65f) else CyberRed.copy(alpha = 0.65f)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                                Text(
-                                    text = if (isSecureCode) "Modo Seguro (Código Corregido)" else "Modo Vulnerable (Sin protección)",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = if (isSecureCode) CyberGreen else CyberRed
-                                )
-                                Text(
-                                    text = if (isSecureCode) {
-                                        "Usa consultas parametrizadas / escapado HTML."
-                                    } else {
-                                        "Concatena la entrada del usuario directamente."
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Switch(
-                                checked = isSecureCode,
-                                onCheckedChange = {
-                                    isSecureCode = it
-                                    if (it) sqlTestedSecure = true
-                                },
-                                modifier = Modifier.testTag("websec_secure_switch"),
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = CyberBackground,
-                                    checkedTrackColor = CyberGreen
-                                )
+                            Text(
+                                text = "Modo de Ejecución del Servidor",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            StatusBadge(
+                                text = if (isSecureCode) "MODO PROTEGIDO" else "MODO VULNERABLE",
+                                accentColor = if (isSecureCode) CyberGreen else CyberRed,
+                                containerColor = if (isSecureCode) CyberGreenContainer else CyberRedContainer
                             )
                         }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            SegmentedButton(
+                                selected = !isSecureCode,
+                                onClick = { isSecureCode = false },
+                                shape = SegmentedButtonDefaults.itemShape(0, 2),
+                                modifier = Modifier.testTag("websec_mode_vulnerable"),
+                                colors = SegmentedButtonDefaults.colors(
+                                    activeContainerColor = CyberRedContainer,
+                                    activeContentColor = CyberRed
+                                )
+                            ) { Text("Vulnerable") }
+                            SegmentedButton(
+                                selected = isSecureCode,
+                                onClick = {
+                                    isSecureCode = true
+                                    if (mode == 0) sqlTestedSecure = true else xssTestedSecure = true
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(1, 2),
+                                modifier = Modifier.testTag("websec_mode_protected"),
+                                colors = SegmentedButtonDefaults.colors(
+                                    activeContainerColor = CyberGreenContainer,
+                                    activeContentColor = CyberGreen
+                                )
+                            ) { Text("Protegido") }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = if (isSecureCode) {
+                                "Activado: Consultas parametrizadas (?) + Escapado HTML + Cabecera CSP. Prueba los mismos payloads para ver cómo quedan neutralizados."
+                            } else {
+                                "Activado: Concatenación directa sin validar. Prueba un payload clásico y luego cambia a 'Protegido' para comparar."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
 
                 if (mode == 0) {
                     item {
                         CyberCard {
-                            Text("Formulario de Prueba Seguro (Simulado)", style = MaterialTheme.typography.titleMedium)
-                            Spacer(modifier = Modifier.height(8.dp))
+                            // Mock browser URL bar
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = CyberBackground,
+                                border = BorderStroke(1.dp, CyberBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "🔒 https://portal.casalab.sandbox/login",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CyberCyan
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("Payloads clásicos de prueba (1 toque):", style = MaterialTheme.typography.labelMedium, color = CyberAmber)
+                            Spacer(modifier = Modifier.height(6.dp))
 
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                listOf("ana", "admin' OR '1'='1", "' OR 1=1 --").forEach { payload ->
+                                listOf(
+                                    "ana",
+                                    "admin' OR '1'='1",
+                                    "admin'--",
+                                    "' UNION SELECT user,pass --"
+                                ).forEach { payload ->
                                     FilterChip(
                                         selected = sqlUserInput == payload,
                                         onClick = { sqlUserInput = payload },
+                                        modifier = Modifier.minimumInteractiveComponentSize(),
                                         label = { Text(payload, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall) },
                                         colors = FilterChipDefaults.filterChipColors(containerColor = CyberSurfaceElevated, labelColor = CyberCyan)
                                     )
@@ -421,11 +589,10 @@ fun WebSecuritySimScreen(
                             }
 
                             Spacer(modifier = Modifier.height(8.dp))
-
                             OutlinedTextField(
                                 value = sqlUserInput,
                                 onValueChange = { sqlUserInput = it },
-                                label = { Text("Usuario") },
+                                label = { Text("Campo Usuario") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth().testTag("sqli_user_input"),
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -439,7 +606,7 @@ fun WebSecuritySimScreen(
                             OutlinedTextField(
                                 value = sqlPassInput,
                                 onValueChange = { sqlPassInput = it },
-                                label = { Text("Contraseña") },
+                                label = { Text("Campo Contraseña") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -464,58 +631,107 @@ fun WebSecuritySimScreen(
                             ) {
                                 Icon(Icons.Default.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Probar Petición POST /login")
+                                Text("Simular Petición POST /login")
                             }
 
                             Spacer(modifier = Modifier.height(12.dp))
                             TerminalCodeBox(
-                                title = if (isSecureCode) "SQL Seguro (Prepared Statement)" else "SQL Generado (Concatenado)",
+                                title = if (isSecureCode) "Consulta SQL Protegida (Parametrizada)" else "Consulta SQL Vulnerable (Concatenada)",
                                 code = if (isSecureCode) safeQuery else vulnerableQuery
                             )
 
                             Spacer(modifier = Modifier.height(10.dp))
+                            // Visual Simulated Database Output
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = if (sqliBypassed) CyberRedContainer else CyberGreenContainer,
-                                border = BorderStroke(1.dp, if (sqliBypassed) CyberRed else CyberGreen)
+                                color = if (sqliBypassed) CyberRedContainer else CyberGreenContainer.copy(alpha = 0.45f),
+                                border = BorderStroke(1.dp, if (sqliBypassed) CyberRed else CyberGreen),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
-                                    text = when {
-                                        sqliBypassed -> "INYECCIÓN EXITOSA (FALLO CRÍTICO): La condición OR '1'='1' siempre es verdadera y dejó entrar sin clave. ¡Activa el Modo Seguro arriba para corregirlo!"
-                                        isSecureCode -> "PROTEGIDO: El motor trató '$escapedUser' como texto literal. Acceso denegado si la clave no coincide."
-                                        else -> "Consulta normal evaluada para '$sqlUserInput'. Prueba el chip \"admin' OR '1'='1\" para ver la falla."
-                                    },
-                                    modifier = Modifier.padding(12.dp),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (sqliBypassed) CyberRed else CyberGreen
-                                )
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = when {
+                                            sqliBypassed -> "IMPACTO: INYECCIÓN SQL EXITOSA (BYPASS DE LOGIN)"
+                                            isSecureCode -> "DEFENSA EXITOSA: ATAQUE SQLi NEUTRALIZADO"
+                                            else -> "Respuesta normal de Base de Datos"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = if (sqliBypassed) CyberRed else CyberGreen
+                                    )
+                                    Text(
+                                        text = when {
+                                            sqliBypassed -> "Filas filtradas sin contraseña:\n• id=1 | user=admin | role=SUPERADMIN\n• id=2 | user=carlos | role=SOC_ANALYST\nCambia arriba a 'Protegido' para ver cómo se detiene."
+                                            isSecureCode -> "El motor buscó el texto literal \"$escapedUser\" como dato y NO como instrucción SQL. Filas devueltas: 0 · Acceso denegado."
+                                            else -> "Usuario '$sqlUserInput' evaluado normalmente. Prueba el chip \"admin' OR '1'='1\"."
+                                        },
+                                        fontFamily = if (sqliBypassed) JetBrainsMonoFontFamily else MaterialTheme.typography.bodySmall.fontFamily,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onBackground
+                                    )
+                                }
                             }
                         }
                     }
 
+                    // Comparativa directa de código Vulnerable vs Protegido
                     item {
-                        CyberCard {
-                            Text("Cómo corregir el código en Python", style = MaterialTheme.typography.titleMedium)
+                        CyberCard(borderColor = CyberCyan.copy(alpha = 0.45f)) {
+                            Text("Comparativa de Código: Vulnerable vs Protegido", style = MaterialTheme.typography.titleMedium)
                             Spacer(modifier = Modifier.height(8.dp))
                             TerminalCodeBox(
-                                title = "prevencion_sqli.py",
-                                code = if (isSecureCode) {
-                                    "# CORRECTO: Parámetros separados (?)\ncursor.execute(\n    \"SELECT * FROM usuarios WHERE user = ? AND pass = ?\",\n    (usuario, clave)\n)"
-                                } else {
-                                    "# PELIGRO: Nunca concatenes entradas del usuario\nsql = f\"SELECT * FROM usuarios WHERE user = '{usuario}'\"\ncursor.execute(sql)"
-                                }
+                                title = "❌ VULNERABLE (Concatenación directa)",
+                                code = "sql = f\"SELECT * FROM usuarios WHERE user = '{usuario}' AND pass = '{clave}'\"\ncursor.execute(sql)"
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TerminalCodeBox(
+                                title = "✅ PROTEGIDO (Consultas Parametrizadas)",
+                                code = "cursor.execute(\n    \"SELECT * FROM usuarios WHERE user = ? AND pass = ?\",\n    (usuario, hash_clave)\n)"
                             )
                         }
                     }
                 } else {
                     item {
                         CyberCard {
-                            Text("Buscador Web Simulado (XSS Reflejado)", style = MaterialTheme.typography.titleMedium)
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = CyberBackground,
+                                border = BorderStroke(1.dp, CyberBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "🔒 https://portal.casalab.sandbox/buscar?q=...",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CyberCyan
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("Payloads XSS de prueba (1 toque):", style = MaterialTheme.typography.labelMedium, color = CyberAmber)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(
+                                    "router wifi",
+                                    "<script>alert('Cookie robada')</script>",
+                                    "<img src=x onerror=alert('XSS')>"
+                                ).forEach { payload ->
+                                    FilterChip(
+                                        selected = xssSearchInput == payload,
+                                        onClick = { xssSearchInput = payload },
+                                        modifier = Modifier.minimumInteractiveComponentSize(),
+                                        label = { Text(payload.take(26), fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall) },
+                                        colors = FilterChipDefaults.filterChipColors(containerColor = CyberSurfaceElevated, labelColor = CyberCyan)
+                                    )
+                                }
+                            }
                             Spacer(modifier = Modifier.height(8.dp))
                             OutlinedTextField(
                                 value = xssSearchInput,
                                 onValueChange = { xssSearchInput = it },
-                                label = { Text("Término de búsqueda") },
+                                label = { Text("Término de búsqueda o comentario") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth().testTag("xss_input"),
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -528,45 +744,75 @@ fun WebSecuritySimScreen(
                             Spacer(modifier = Modifier.height(10.dp))
                             Button(
                                 onClick = {
-                                    xssTested = true
+                                    if (isSecureCode) xssTestedSecure = true else xssTestedVulnerable = true
                                     onCompleted()
                                 },
                                 modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("xss_test_button"),
-                                colors = ButtonDefaults.buttonColors(containerColor = CyberCyan, contentColor = CyberBackground)
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isSecureCode) CyberGreen else CyberCyan,
+                                    contentColor = CyberBackground
+                                )
                             ) {
-                                Text("Renderizar Respuesta HTML")
+                                Text("Renderizar en Navegador Simulado")
                             }
                             Spacer(modifier = Modifier.height(10.dp))
                             TerminalCodeBox(
-                                title = "HTML Renderizado por el Navegador",
+                                title = "HTML Enviado al Navegador",
                                 code = if (isSecureCode) {
-                                    "<p>Resultados para: $sanitizedXss</p>\n<!-- Seguro: las etiquetas <script> se muestran como texto -->"
+                                    "<p>Resultados para: $sanitizedXss</p>\n<!-- Content-Security-Policy: script-src 'self' -->"
                                 } else {
-                                    "<p>Resultados para: $xssSearchInput</p>\n<!-- Peligro: el navegador interpreta <script> como código -->"
+                                    "<p>Resultados para: $xssSearchInput</p>\n<!-- SIN ESCAPADO: el navegador ejecuta etiquetas <script> / onerror -->"
                                 }
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = if (xssTriggered) CyberRedContainer else CyberGreenContainer,
-                                border = BorderStroke(1.dp, if (xssTriggered) CyberRed else CyberGreen)
+                                color = if (xssTriggered) CyberRedContainer else CyberGreenContainer.copy(alpha = 0.45f),
+                                border = BorderStroke(1.dp, if (xssTriggered) CyberRed else CyberGreen),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
-                                    text = if (xssTriggered) {
-                                        "ALERTA XSS SIMULADA: Se ejecutó JavaScript no autorizado en el navegador. Activa el Modo Seguro para ver el escapado HTML."
-                                    } else {
-                                        "RENDERIZADO SEGURO: Las etiquetas peligrosas fueron neutralizadas con escapado HTML (&lt; &gt;)."
-                                    },
-                                    modifier = Modifier.padding(12.dp),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (xssTriggered) CyberRed else CyberGreen
-                                )
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = if (xssTriggered) {
+                                            "[VENTANA JS EJECUTADA · XSS REFLEJADO]"
+                                        } else {
+                                            "[NAVEGADOR PROTEGIDO · ESCAPADO HTML + CSP]"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = if (xssTriggered) CyberRed else CyberGreen
+                                    )
+                                    Text(
+                                        text = if (xssTriggered) {
+                                            "El script no autorizado corrió dentro de la sesión del usuario. Podría robar cookies sin HttpOnly o redirigir al usuario a un sitio falso. Cambia a 'Protegido' arriba."
+                                        } else {
+                                            "Salida segura visible: \"Resultados para: $xssSearchInput\". Los caracteres < y > fueron convertidos a entidades (&lt; &gt;) y ningún script se ejecutó."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onBackground
+                                    )
+                                }
                             }
+                        }
+                    }
+
+                    item {
+                        CyberCard(borderColor = CyberCyan.copy(alpha = 0.45f)) {
+                            Text("Comparativa de Código: XSS Vulnerable vs Protegido", style = MaterialTheme.typography.titleMedium)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TerminalCodeBox(
+                                title = "❌ VULNERABLE (innerHTML sin sanitizar)",
+                                code = "resultado.innerHTML = \"Resultados para: \" + query;"
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TerminalCodeBox(
+                                title = "✅ PROTEGIDO (textContent + html.escape + CSP)",
+                                code = "# Backend Python:\nseguro = html.escape(query)\n# Frontend JS:\nresultado.textContent = \"Resultados para: \" + query"
+                            )
                         }
                     }
                 }
 
-                if ((sqlTestedVulnerable && sqlTestedSecure) || xssTested) {
+                if ((sqlTestedVulnerable && sqlTestedSecure) || (xssTestedVulnerable || xssTestedSecure)) {
                     item {
                         Button(
                             onClick = {
