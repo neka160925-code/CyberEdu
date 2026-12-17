@@ -216,6 +216,7 @@ data class CyberLabUiState(
     val mitreCompletedIds: Set<String> = emptySet(),
     val socNoiseLevel: Int = 0,
     val selectedRoadmapLevel: Int = 1,
+    val selectedLabSubTab: Int = 0,
     val realAuditLab: RealAuditLabState = RealAuditLabState(),
     val updateCheckState: AppUpdateCheckState = AppUpdateCheckState.Idle,
     val updateBannerDismissed: Boolean = false,
@@ -952,6 +953,10 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             prefsRepo.setSelectedRoadmapLevel(level)
         }
+    }
+
+    fun selectLabSubTab(index: Int) {
+        _uiState.update { it.copy(selectedLabSubTab = index.coerceIn(0, 1)) }
     }
 
     fun launchRedTeamPythonLab(lab: com.example.data.RedTeamPythonLab) {

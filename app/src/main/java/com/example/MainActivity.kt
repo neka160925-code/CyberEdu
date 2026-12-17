@@ -83,6 +83,7 @@ import com.example.ui.screens.MetadataSimScreen
 import com.example.ui.screens.PacketInspectorScreen
 import com.example.ui.screens.PentestSandboxScreen
 import com.example.ui.screens.PhishingSimulatorScreen
+import com.example.ui.screens.PracticeLabsScreen
 import com.example.ui.screens.ProfileSettingsScreen
 import com.example.ui.screens.PythonRedTeamWorkshopScreen
 import com.example.ui.screens.RealAuditLabScreen
@@ -389,24 +390,14 @@ fun CyberLabApp(
                             onOpenLesson = { lessonId ->
                                 navController.navigate(AppRoutes.lessonDetail(lessonId))
                             },
-                            onOpenRouterLab = { navigateToTab(AppRoutes.LAB) },
-                            onOpenPythonConsole = { navigateToTab(AppRoutes.CONSOLE) },
-                            onOpenCtfArena = { navController.navigate(AppRoutes.CTF_ARENA) },
-                            onOpenCryptoLab = { navigateToTab(AppRoutes.TOOLS) },
                             onOpenPhishingSim = { navController.navigate(AppRoutes.PHISHING_SIM) },
                             onOpenWebSecSim = { navController.navigate(AppRoutes.WEB_SEC_SIM) },
                             onOpenMetadataSim = { navController.navigate(AppRoutes.METADATA_SIM) },
-                            onOpenForensicCases = { navController.navigate(AppRoutes.FORENSIC_CASES) },
                             onOpenFinalExam = { navController.navigate(AppRoutes.FINAL_EXAM) },
                             onOpenLevelZero = { navController.navigate(AppRoutes.LEVEL_ZERO) },
                             onOpenGlossary = { navController.navigate(AppRoutes.GLOSSARY) },
-                            onOpenPacketInspector = { navController.navigate(AppRoutes.PACKET_INSPECTOR) },
                             onOpenDailyChallenge = { navController.navigate(AppRoutes.DAILY_CHALLENGE) },
                             onOpenPentestSandbox = { navController.navigate(AppRoutes.PENTEST_SANDBOX) },
-                            onOpenRealAuditLab = { navController.navigate(AppRoutes.REAL_AUDIT_LAB) },
-                            onOpenPythonWorkshop = { navController.navigate(AppRoutes.PYTHON_WORKSHOP) },
-                            onOpenRedTeamOps = { navController.navigate(AppRoutes.RED_TEAM_OPS) },
-                            onSelectRoadmapLevel = viewModel::selectRoadmapLevel,
                             onOpenProfileSettings = { navController.navigate(AppRoutes.PROFILE_SETTINGS) },
                             onDismissUpdateBanner = viewModel::dismissUpdateBanner
                         )
@@ -455,8 +446,22 @@ fun CyberLabApp(
                     }
 
                     composable(AppRoutes.LAB) {
-                        RouterLabScreen(
-                            labState = uiState.routerLab,
+                        PracticeLabsScreen(
+                            uiState = uiState,
+                            selectedSubTab = uiState.selectedLabSubTab,
+                            onSelectSubTab = viewModel::selectLabSubTab,
+                            onOpenRealAuditLab = { navController.navigate(AppRoutes.REAL_AUDIT_LAB) },
+                            onOpenPacketInspector = { navController.navigate(AppRoutes.PACKET_INSPECTOR) },
+                            onOpenWebSecSim = { navController.navigate(AppRoutes.WEB_SEC_SIM) },
+                            onOpenPythonConsole = { navigateToTab(AppRoutes.CONSOLE) },
+                            onOpenCryptoLab = { navigateToTab(AppRoutes.TOOLS) },
+                            onOpenPhishingSim = { navController.navigate(AppRoutes.PHISHING_SIM) },
+                            onOpenPythonWorkshop = { navController.navigate(AppRoutes.PYTHON_WORKSHOP) },
+                            onOpenCtfArena = { navController.navigate(AppRoutes.CTF_ARENA) },
+                            onOpenRedTeamOps = { navController.navigate(AppRoutes.RED_TEAM_OPS) },
+                            onOpenPentestSandbox = { navController.navigate(AppRoutes.PENTEST_SANDBOX) },
+                            onOpenMetadataSim = { navController.navigate(AppRoutes.METADATA_SIM) },
+                            onOpenForensicCases = { navController.navigate(AppRoutes.FORENSIC_CASES) },
                             onScanNetwork = viewModel::runLabNetworkScan,
                             onLoginAdmin = viewModel::loginAdminPanel,
                             onLogoutAdmin = viewModel::logoutAdminPanel,
@@ -583,6 +588,7 @@ fun CyberLabApp(
                             onToggleChecklistItem = viewModel::toggleAndroidChecklistItem,
                             onLaunchTool = { target, payload ->
                                 if (target == null) {
+                                    viewModel.selectLabSubTab(1)
                                     navigateToTab(AppRoutes.LAB)
                                 } else {
                                     handlePracticeLaunch(target, payload)
@@ -731,7 +737,10 @@ fun CyberLabApp(
                             onUpdateDnsDomain = viewModel::updateDnsDomain,
                             onRunDnsQuery = viewModel::runDnsOverHttpsQuery,
                             onToggleHomeAuditStep = viewModel::toggleHomeAuditChecklistStep,
-                            onOpenRouterLab = { navigateToTab(AppRoutes.LAB) },
+                            onOpenRouterLab = {
+                                viewModel.selectLabSubTab(1)
+                                navigateToTab(AppRoutes.LAB)
+                            },
                             onAskMentor = { prompt ->
                                 viewModel.sendMentorMessage(prompt)
                                 navigateToTab(AppRoutes.MENTOR)
