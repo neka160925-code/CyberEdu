@@ -24,7 +24,9 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Warning
@@ -34,6 +36,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -48,14 +51,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
+import com.example.data.ApkDownloadState
 import com.example.data.AppUpdateCheckState
 import com.example.data.GitHubReleaseInfo
 import com.example.data.GitHubUpdateChecker
+import java.io.File
+import java.util.Locale
 import com.example.ui.components.CyberCard
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.CyberAmber
@@ -82,6 +89,8 @@ fun ProfileSettingsScreen(
     onBack: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onUpdateNow: (GitHubReleaseInfo) -> Unit,
+    onInstallReadyApk: (File) -> Unit,
+    onRequestUnknownSourcesPermission: () -> Unit,
     onResetUpdateLock: () -> Unit
 ) {
     val context = LocalContext.current
@@ -305,29 +314,131 @@ fun ProfileSettingsScreen(
                                             color = CyberTextPrimary
                                         )
                                         Spacer(modifier = Modifier.height(10.dp))
-                                        val isLocked = uiState.isUpdateLocked
-                                        Button(
-                                            onClick = { onUpdateNow(updateState.release) },
-                                            enabled = !isLocked,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(48.dp)
-                                                .testTag("download_update_button"),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = CyberGreen,
-                                                contentColor = CyberBackground,
-                                                disabledContainerColor = CyberGreenContainer,
-                                                disabledContentColor = CyberGreen
-                                            )
-                                        ) {
-                                            Icon(Icons.Filled.CloudDownload, contentDescription = "Actualizar Ahora", modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = if (isLocked) "Candado Anti-Duplicado Activo" else "Actualizar Ahora",
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                        when (val dlState = uiState.apkDownloadState) {
+                                            is ApkDownloadState.Downloading -> {
+                                                val pct = dlState.progressPercent
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Text(
+                                                        text = "Descargando APK...",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = CyberCyan
+                                                    )
+                                                    Text(
+                                                        text = if (pct >= 0) "$pct%" else "...",
+                                                        fontFamily = JetBrainsMonoFontFamily,
+                                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                        color = CyberGreen
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                if (pct >= 0) {
+                                                    LinearProgressIndicator(
+                                                        progress = { (pct / 100f).coerceIn(0f, 1f) },
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(8.dp)
+                                                            .clip(RoundedCornerShape(4.dp)),
+                                                        color = CyberGreen,
+                                                        trackColor = CyberBorder
+                                                    )
+                                                } else {
+                                                    LinearProgressIndicator(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(8.dp)
+                                                            .clip(RoundedCornerShape(4.dp)),
+                                                        color = CyberGreen,
+                                                        trackColor = CyberBorder
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                val mb = dlState.downloadedBytes / (1024f * 1024f)
+                                                Text(
+                                                    text = String.format(Locale.US, "%.1f MB · ID #%d", mb, dlState.downloadId),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = CyberTextSecondary
+                                                )
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                            }
+
+                                            is ApkDownloadState.ReadyToInstall -> {
+                                                if (uiState.needsUnknownSourcesPermission) {
+                                                    Button(
+                                                        onClick = onRequestUnknownSourcesPermission,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(48.dp)
+                                                            .testTag("profile_grant_install_button"),
+                                                        colors = ButtonDefaults.buttonColors(
+                                                            containerColor = CyberAmber,
+                                                            contentColor = CyberBackground
+                                                        )
+                                                    ) {
+                                                        Icon(Icons.Filled.Security, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        Text("Autorizar Orígenes e Instalar", fontWeight = FontWeight.Bold)
+                                                    }
+                                                } else {
+                                                    Button(
+                                                        onClick = { onInstallReadyApk(File(dlState.apkFilePath)) },
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(48.dp)
+                                                            .testTag("profile_install_apk_button"),
+                                                        colors = ButtonDefaults.buttonColors(
+                                                            containerColor = CyberGreen,
+                                                            contentColor = CyberBackground
+                                                        )
+                                                    ) {
+                                                        Icon(Icons.Filled.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        Text("Instalar APK Ahora (${dlState.tagName})", fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                            }
+
+                                            is ApkDownloadState.Error -> {
+                                                Text(
+                                                    text = dlState.message,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = CyberRed
+                                                )
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                            }
+
+                                            ApkDownloadState.Idle -> Unit
                                         }
-                                        if (isLocked || (uiState.persistedUpdateTag == updateState.release.tagName && uiState.persistedUpdateDownloadId > 0L)) {
+
+                                        if (uiState.apkDownloadState !is ApkDownloadState.ReadyToInstall) {
+                                            val isBusy = uiState.isDownloading
+                                            Button(
+                                                onClick = { onUpdateNow(updateState.release) },
+                                                enabled = !isBusy,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(48.dp)
+                                                    .testTag("download_update_button"),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = CyberGreen,
+                                                    contentColor = CyberBackground,
+                                                    disabledContainerColor = CyberGreenContainer,
+                                                    disabledContentColor = CyberGreen
+                                                )
+                                            ) {
+                                                Icon(Icons.Filled.CloudDownload, contentDescription = "Actualizar Ahora", modifier = Modifier.size(18.dp))
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = if (isBusy) "Descargando..." else "Actualizar Ahora",
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+
+                                        if (uiState.isDownloading || uiState.apkDownloadState is ApkDownloadState.Error || (uiState.persistedUpdateTag == updateState.release.tagName && uiState.persistedUpdateDownloadId > 0L)) {
                                             Spacer(modifier = Modifier.height(8.dp))
                                             OutlinedButton(
                                                 onClick = onResetUpdateLock,
@@ -339,7 +450,7 @@ fun ProfileSettingsScreen(
                                             ) {
                                                 Icon(Icons.Filled.Refresh, contentDescription = "Reiniciar candado", tint = CyberCyan, modifier = Modifier.size(16.dp))
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text("Reiniciar Candado (${updateState.release.tagName})", color = CyberCyan)
+                                                Text(if (uiState.isDownloading) "Cancelar Descarga" else "Reiniciar Candado", color = CyberCyan)
                                             }
                                         }
                                     }

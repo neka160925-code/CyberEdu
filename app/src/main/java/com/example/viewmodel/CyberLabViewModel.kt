@@ -8,6 +8,7 @@ import com.example.BuildConfig
 import com.example.ai.MentorRepository
 import com.example.data.AnalystRankProgress
 import com.example.data.AndroidSecurityCheckItem
+import com.example.data.ApkDownloadState
 import com.example.data.AppUpdateCheckState
 import com.example.data.CtfRepository
 import com.example.data.CyberAdvancedModules
@@ -62,6 +63,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -218,7 +220,9 @@ data class CyberLabUiState(
     val updateCheckState: AppUpdateCheckState = AppUpdateCheckState.Idle,
     val updateBannerDismissed: Boolean = false,
     val showUpdateDialog: Boolean = false,
-    val isUpdateLocked: Boolean = false,
+    val isDownloading: Boolean = false,
+    val apkDownloadState: ApkDownloadState = ApkDownloadState.Idle,
+    val needsUnknownSourcesPermission: Boolean = false,
     val updateStatusMessage: String? = null,
     val persistedUpdateTag: String = "",
     val persistedUpdateDownloadId: Long = 0L
@@ -326,6 +330,7 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
     private var activeDnsJob: Job? = null
     private var activeRouterAuditJob: Job? = null
     private var activeLocalServerClientJob: Job? = null
+    private var activeApkDownloadJob: Job? = null
     private var localHttpServer: LocalVulnerableHttpServer? = null
     private var terminalSeq = 2L
 
@@ -1280,7 +1285,7 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                     val isUpdateNewer = state is AppUpdateCheckState.UpdateAvailable
                     val shouldOpenDialog = isUpdateNewer && (
                         !isAutomaticStartup ||
-                            (state as AppUpdateCheckState.UpdateAvailable).release.tagName != current.persistedUpdateTag
+                            state.release.tagName != current.persistedUpdateTag
                         )
                     current.copy(
                         updateCheckState = state,
@@ -1305,73 +1310,155 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(updateBannerDismissed = true) }
     }
 
+    fun setNeedsUnknownSourcesPermission(needed: Boolean) {
+        _uiState.update { it.copy(needsUnknownSourcesPermission = needed) }
+    }
+
     fun resetUpdateLock() {
+        activeApkDownloadJob?.cancel()
         GitHubUpdateChecker.resetDownloadLockForTest()
         viewModelScope.launch {
             prefsRepo.clearUpdateLock()
             _uiState.update {
                 it.copy(
-                    isUpdateLocked = false,
-                    updateStatusMessage = "Candado reiniciado. Ya puedes volver a abrir el enlace de actualización."
+                    isDownloading = false,
+                    apkDownloadState = ApkDownloadState.Idle,
+                    needsUnknownSourcesPermission = false,
+                    updateStatusMessage = "Estado de descarga reiniciado."
                 )
             }
         }
     }
 
-    fun triggerCompliantUpdateAction(
+    fun startApkDownloadAndInstall(
         release: com.example.data.GitHubReleaseInfo,
-        onOpenUrl: (String) -> Boolean
+        onApkReadyToInstall: (File) -> Unit
     ) {
-        if (_uiState.value.isUpdateLocked) return
-        _uiState.update {
-            it.copy(
-                isUpdateLocked = true,
-                updateStatusMessage = "Verificando candado anti-duplicados..."
-            )
+        if (_uiState.value.isDownloading || activeApkDownloadJob?.isActive == true) {
+            _uiState.update {
+                it.copy(updateStatusMessage = "Ya hay una descarga en curso. Espera a que termine.")
+            }
+            return
         }
 
-        val nowMs = System.currentTimeMillis()
-        if (!GitHubUpdateChecker.tryAcquireDownloadLock(nowMs)) {
+        val cacheDir = getApplication<Application>().cacheDir
+        val existingApk = GitHubUpdateChecker.findExistingDownloadedApk(cacheDir, release.tagName)
+        if (existingApk != null) {
             _uiState.update {
                 it.copy(
-                    isUpdateLocked = false,
-                    updateStatusMessage = "Candado anti-duplicados activo: espera unos segundos antes de reintentar."
+                    isDownloading = false,
+                    apkDownloadState = ApkDownloadState.ReadyToInstall(
+                        tagName = release.tagName,
+                        apkFilePath = existingApk.absolutePath,
+                        totalBytes = existingApk.length(),
+                        reusedCachedApk = true
+                    ),
+                    updateStatusMessage = "APK ${release.tagName} ya descargado en caché. Abriendo instalador..."
+                )
+            }
+            onApkReadyToInstall(existingApk)
+            return
+        }
+
+        val apkUrl = release.apkDownloadUrl
+        if (apkUrl.isNullOrBlank()) {
+            _uiState.update {
+                it.copy(
+                    isDownloading = false,
+                    apkDownloadState = ApkDownloadState.Error(
+                        "El Release ${release.tagName} no tiene ningún asset .apk disponible."
+                    )
                 )
             }
             return
         }
 
-        viewModelScope.launch {
-            val trackingId = nowMs
-            val acquired = prefsRepo.tryLockUpdateForTag(
+        val downloadId = System.currentTimeMillis()
+        _uiState.update {
+            it.copy(
+                isDownloading = true,
+                needsUnknownSourcesPermission = false,
+                apkDownloadState = ApkDownloadState.Downloading(
+                    tagName = release.tagName,
+                    downloadId = downloadId,
+                    progressPercent = 0,
+                    downloadedBytes = 0L,
+                    totalBytes = -1L
+                ),
+                updateStatusMessage = "Descarga iniciada (#$downloadId) y bloqueada en DataStore."
+            )
+        }
+
+        activeApkDownloadJob = viewModelScope.launch {
+            val acquired = prefsRepo.beginApkDownloadLock(
                 tagName = release.tagName,
-                trackingId = trackingId,
-                nowMs = nowMs
+                downloadId = downloadId,
+                nowMs = downloadId
             )
             if (!acquired) {
                 _uiState.update {
                     it.copy(
-                        isUpdateLocked = false,
-                        updateStatusMessage = "Candado DataStore activo: la versión ${release.tagName} ya fue abierta recientemente."
+                        isDownloading = false,
+                        apkDownloadState = ApkDownloadState.Error(
+                            "Candado DataStore activo: ya existe una descarga en curso para ${release.tagName}."
+                        )
                     )
                 }
                 return@launch
             }
 
-            val targetUrl = release.apkDownloadUrl ?: release.releasePageUrl
-            val launched = onOpenUrl(targetUrl)
-            _uiState.update {
-                it.copy(
-                    isUpdateLocked = launched,
-                    updateStatusMessage = if (launched) {
-                        "Abriendo ${release.tagName} en GitHub oficial (candado DataStore #$trackingId activo)."
-                    } else {
-                        "No se encontró un navegador para abrir $targetUrl"
+            try {
+                val result = GitHubUpdateChecker.downloadApkWithProgress(
+                    apkUrl = apkUrl,
+                    tagName = release.tagName,
+                    cacheDir = cacheDir,
+                    onProgress = { pct, downloaded, total ->
+                        _uiState.update { current ->
+                            current.copy(
+                                apkDownloadState = ApkDownloadState.Downloading(
+                                    tagName = release.tagName,
+                                    downloadId = downloadId,
+                                    progressPercent = pct,
+                                    downloadedBytes = downloaded,
+                                    totalBytes = total
+                                )
+                            )
+                        }
                     }
                 )
-            }
-            if (!launched) {
-                prefsRepo.clearUpdateLock()
+                result.onSuccess { apkFile ->
+                    prefsRepo.finishApkDownloadLock()
+                    _uiState.update { current ->
+                        current.copy(
+                            isDownloading = false,
+                            apkDownloadState = ApkDownloadState.ReadyToInstall(
+                                tagName = release.tagName,
+                                apkFilePath = apkFile.absolutePath,
+                                totalBytes = apkFile.length(),
+                                reusedCachedApk = false
+                            ),
+                            updateStatusMessage = "Descarga al 100%. Lanzando instalador nativo para ${release.tagName}..."
+                        )
+                    }
+                    onApkReadyToInstall(apkFile)
+                }.onFailure { err ->
+                    prefsRepo.finishApkDownloadLock()
+                    _uiState.update { current ->
+                        current.copy(
+                            isDownloading = false,
+                            apkDownloadState = ApkDownloadState.Error(
+                                err.localizedMessage ?: "No se pudo descargar el APK desde GitHub."
+                            ),
+                            updateStatusMessage = null
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                prefsRepo.finishApkDownloadLock()
+                _uiState.update {
+                    it.copy(isDownloading = false, apkDownloadState = ApkDownloadState.Idle)
+                }
+                throw e
             }
         }
     }

@@ -3,4 +3,7 @@
     <cache-path
         name="certificates"
         path="certificates/" />
+    <cache-path
+        name="apk_updates"
+        path="updates/" />
 </paths>

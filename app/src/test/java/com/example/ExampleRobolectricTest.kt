@@ -77,5 +77,15 @@ class ExampleRobolectricTest {
     org.junit.Assert.assertFalse(duplicateBlocked)
     assertTrue(newerTagAllowed)
     repo.clearUpdateLock()
+
+    assertTrue(repo.beginApkDownloadLock("v1.0.31", downloadId = 555L, nowMs = 20_000L))
+    org.junit.Assert.assertFalse(repo.beginApkDownloadLock("v1.0.31", downloadId = 556L, nowMs = 21_000L))
+    repo.finishApkDownloadLock()
+    assertTrue(repo.beginApkDownloadLock("v1.0.31", downloadId = 557L, nowMs = 22_000L))
+    repo.clearUpdateLock()
+
+    val settingsIntent = com.example.data.ApkInstallerHelper.createUnknownAppSourcesIntent(context)
+    assertEquals(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, settingsIntent.action)
+    assertTrue(settingsIntent.dataString?.contains(context.packageName) == true)
   }
 }

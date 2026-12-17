@@ -4,8 +4,10 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -58,10 +60,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.ai.configureAppCheck
+import com.example.data.ApkDownloadState
+import com.example.data.ApkInstallerHelper
 import com.example.data.AppUpdateCheckState
 import com.example.data.GitHubUpdateChecker
 import com.example.model.PracticeTarget
 import com.example.ui.components.UpdateAvailableDialog
+import java.io.File
 import com.example.ui.screens.CheatSheetScreen
 import com.example.ui.screens.ConsoleScreen
 import com.example.ui.screens.CourseScreen
@@ -193,13 +198,30 @@ fun CyberLabApp(
     val isTopLevelRoute = TopLevelTabs.any { it.route == currentRoute }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    fun launchExternalUrlSafely(url: String): Boolean {
-        return try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            context.startActivity(intent)
-            true
-        } catch (_: Exception) {
-            false
+    val unknownSourcesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        val ready = uiState.apkDownloadState as? ApkDownloadState.ReadyToInstall
+        if (ApkInstallerHelper.canRequestPackageInstalls(context)) {
+            viewModel.setNeedsUnknownSourcesPermission(false)
+            if (ready != null) {
+                ApkInstallerHelper.launchApkInstaller(context, File(ready.apkFilePath))
+            }
+        } else {
+            viewModel.setNeedsUnknownSourcesPermission(true)
+        }
+    }
+
+    fun installOrRequestPermission(apkFile: File) {
+        if (ApkInstallerHelper.canRequestPackageInstalls(context)) {
+            viewModel.setNeedsUnknownSourcesPermission(false)
+            val launched = ApkInstallerHelper.launchApkInstaller(context, apkFile)
+            if (launched.isFailure) {
+                viewModel.setNeedsUnknownSourcesPermission(true)
+            }
+        } else {
+            viewModel.setNeedsUnknownSourcesPermission(true)
+            unknownSourcesLauncher.launch(ApkInstallerHelper.createUnknownAppSourcesIntent(context))
         }
     }
 
@@ -219,12 +241,18 @@ fun CyberLabApp(
         UpdateAvailableDialog(
             currentVersion = availableUpdate.currentVersion,
             release = availableUpdate.release,
-            isLocked = uiState.isUpdateLocked,
+            isDownloading = uiState.isDownloading,
+            downloadState = uiState.apkDownloadState,
+            needsUnknownSourcesPermission = uiState.needsUnknownSourcesPermission,
             persistedTag = uiState.persistedUpdateTag,
             persistedDownloadId = uiState.persistedUpdateDownloadId,
             statusMessage = uiState.updateStatusMessage,
             onUpdateNow = { release ->
-                viewModel.triggerCompliantUpdateAction(release, ::launchExternalUrlSafely)
+                viewModel.startApkDownloadAndInstall(release, ::installOrRequestPermission)
+            },
+            onInstallReadyApk = ::installOrRequestPermission,
+            onRequestUnknownSourcesPermission = {
+                unknownSourcesLauncher.launch(ApkInstallerHelper.createUnknownAppSourcesIntent(context))
             },
             onResetLock = viewModel::resetUpdateLock,
             onDismiss = viewModel::dismissUpdateDialog
@@ -750,7 +778,11 @@ fun CyberLabApp(
                             onBack = { navController.popBackStack() },
                             onCheckForUpdates = { viewModel.checkForAppUpdates(isAutomaticStartup = false) },
                             onUpdateNow = { release ->
-                                viewModel.triggerCompliantUpdateAction(release, ::launchExternalUrlSafely)
+                                viewModel.startApkDownloadAndInstall(release, ::installOrRequestPermission)
+                            },
+                            onInstallReadyApk = ::installOrRequestPermission,
+                            onRequestUnknownSourcesPermission = {
+                                unknownSourcesLauncher.launch(ApkInstallerHelper.createUnknownAppSourcesIntent(context))
                             },
                             onResetUpdateLock = viewModel::resetUpdateLock
                         )

@@ -662,6 +662,32 @@ class CyberPreferencesRepository(private val context: Context) {
         return acquired
     }
 
+    suspend fun beginApkDownloadLock(
+        tagName: String,
+        downloadId: Long,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        var acquired = false
+        context.cyberDataStore.edit { prefs ->
+            val currentTag = prefs[Keys.UPDATE_TRACKING_TAG] ?: ""
+            val currentId = prefs[Keys.UPDATE_DOWNLOAD_ID] ?: 0L
+            val isAlreadyDownloading = currentTag == tagName && currentId > 0L
+            if (!isAlreadyDownloading) {
+                prefs[Keys.UPDATE_TRACKING_TAG] = tagName
+                prefs[Keys.UPDATE_DOWNLOAD_ID] = downloadId
+                prefs[Keys.UPDATE_LOCK_TIMESTAMP_MS] = nowMs
+                acquired = true
+            }
+        }
+        return acquired
+    }
+
+    suspend fun finishApkDownloadLock() {
+        context.cyberDataStore.edit { prefs ->
+            prefs[Keys.UPDATE_DOWNLOAD_ID] = 0L
+        }
+    }
+
     suspend fun clearUpdateLock() {
         context.cyberDataStore.edit { prefs ->
             prefs[Keys.UPDATE_TRACKING_TAG] = ""

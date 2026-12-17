@@ -344,6 +344,21 @@ class CyberLabLogicTest {
         assertTrue(GitHubUpdateChecker.tryAcquireDownloadLock(10_000L))
         assertFalse(GitHubUpdateChecker.tryAcquireDownloadLock(11_000L))
         assertTrue(GitHubUpdateChecker.tryAcquireDownloadLock(15_000L))
+
+        val tempCache = java.nio.file.Files.createTempDirectory("cyberlab_apk_test").toFile()
+        try {
+            val target = GitHubUpdateChecker.getApkTargetFile(tempCache, "v1.0.29")
+            target.writeBytes(byteArrayOf(0x00, 0x01))
+            assertEquals(null, GitHubUpdateChecker.findExistingDownloadedApk(tempCache, "v1.0.29"))
+
+            val fakeValidApk = ByteArray(60_000)
+            fakeValidApk[0] = 0x50 // 'P'
+            fakeValidApk[1] = 0x4B // 'K'
+            target.writeBytes(fakeValidApk)
+            assertEquals(target, GitHubUpdateChecker.findExistingDownloadedApk(tempCache, "v1.0.29"))
+        } finally {
+            tempCache.deleteRecursively()
+        }
     }
 
     @Test
