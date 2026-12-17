@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -55,7 +56,10 @@ data class PersistedCyberState(
     val c2CompletedIds: Set<String> = emptySet(),
     val mitreCompletedIds: Set<String> = emptySet(),
     val socNoiseLevel: Int = 0,
-    val selectedRoadmapLevel: Int = 1
+    val selectedRoadmapLevel: Int = 1,
+    val updateTrackingTag: String = "",
+    val updateDownloadId: Long = 0L,
+    val updateLockTimestampMs: Long = 0L
 )
 
 class CyberPreferencesRepository(private val context: Context) {
@@ -101,6 +105,9 @@ class CyberPreferencesRepository(private val context: Context) {
         val MITRE_COMPLETED_IDS = stringSetPreferencesKey("mitre_completed_ids")
         val SOC_NOISE_LEVEL = intPreferencesKey("soc_noise_level")
         val SELECTED_ROADMAP_LEVEL = intPreferencesKey("selected_roadmap_level")
+        val UPDATE_TRACKING_TAG = stringPreferencesKey("update_tracking_tag")
+        val UPDATE_DOWNLOAD_ID = longPreferencesKey("update_download_id")
+        val UPDATE_LOCK_TIMESTAMP_MS = longPreferencesKey("update_lock_timestamp_ms")
     }
 
     val stateFlow: Flow<PersistedCyberState> = context.cyberDataStore.data.map { prefs ->
@@ -146,7 +153,10 @@ class CyberPreferencesRepository(private val context: Context) {
             c2CompletedIds = prefs[Keys.C2_COMPLETED_IDS] ?: emptySet(),
             mitreCompletedIds = prefs[Keys.MITRE_COMPLETED_IDS] ?: emptySet(),
             socNoiseLevel = prefs[Keys.SOC_NOISE_LEVEL] ?: 0,
-            selectedRoadmapLevel = (prefs[Keys.SELECTED_ROADMAP_LEVEL] ?: 1).coerceIn(1, 4)
+            selectedRoadmapLevel = (prefs[Keys.SELECTED_ROADMAP_LEVEL] ?: 1).coerceIn(1, 4),
+            updateTrackingTag = prefs[Keys.UPDATE_TRACKING_TAG] ?: "",
+            updateDownloadId = prefs[Keys.UPDATE_DOWNLOAD_ID] ?: 0L,
+            updateLockTimestampMs = prefs[Keys.UPDATE_LOCK_TIMESTAMP_MS] ?: 0L
         )
     }
 
@@ -625,6 +635,38 @@ class CyberPreferencesRepository(private val context: Context) {
     suspend fun savePythonCode(code: String) {
         context.cyberDataStore.edit { prefs ->
             prefs[Keys.SAVED_PYTHON_CODE] = code
+        }
+    }
+
+    suspend fun tryLockUpdateForTag(
+        tagName: String,
+        trackingId: Long,
+        nowMs: Long = System.currentTimeMillis(),
+        lockWindowMs: Long = 30_000L
+    ): Boolean {
+        var acquired = false
+        context.cyberDataStore.edit { prefs ->
+            val currentTag = prefs[Keys.UPDATE_TRACKING_TAG] ?: ""
+            val currentId = prefs[Keys.UPDATE_DOWNLOAD_ID] ?: 0L
+            val lastLockMs = prefs[Keys.UPDATE_LOCK_TIMESTAMP_MS] ?: 0L
+            val isSameActiveTag = currentTag == tagName &&
+                currentId > 0L &&
+                (nowMs - lastLockMs) in 0L until lockWindowMs
+            if (!isSameActiveTag) {
+                prefs[Keys.UPDATE_TRACKING_TAG] = tagName
+                prefs[Keys.UPDATE_DOWNLOAD_ID] = trackingId
+                prefs[Keys.UPDATE_LOCK_TIMESTAMP_MS] = nowMs
+                acquired = true
+            }
+        }
+        return acquired
+    }
+
+    suspend fun clearUpdateLock() {
+        context.cyberDataStore.edit { prefs ->
+            prefs[Keys.UPDATE_TRACKING_TAG] = ""
+            prefs[Keys.UPDATE_DOWNLOAD_ID] = 0L
+            prefs[Keys.UPDATE_LOCK_TIMESTAMP_MS] = 0L
         }
     }
 

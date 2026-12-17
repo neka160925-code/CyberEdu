@@ -43,30 +43,32 @@ object GitHubUpdateChecker {
             .build()
     }
 
-    /**
-     * Strict semantic version comparator: returns true ONLY when remoteTag > currentVersion.
-     * Examples:
-     *   isRemoteVersionNewer("v1.0", "1.0") -> false
-     *   isRemoteVersionNewer("v1.0.1", "1.0") -> true
-     *   isRemoteVersionNewer("v1.10", "1.2") -> true
-     *   isRemoteVersionNewer("v0.9.5", "1.0") -> false
-     */
-    fun isRemoteVersionNewer(remoteTag: String, currentVersion: String): Boolean {
+    fun compareVersions(remoteTag: String, currentVersion: String): Int {
         val remoteParts = parseVersionParts(remoteTag)
         val currentParts = parseVersionParts(currentVersion)
-        if (remoteParts.isEmpty() || currentParts.isEmpty()) return false
+        if (remoteParts.isEmpty() || currentParts.isEmpty()) return 0
 
         val maxLen = maxOf(remoteParts.size, currentParts.size)
         for (i in 0 until maxLen) {
             val r = remoteParts.getOrElse(i) { 0 }
             val c = currentParts.getOrElse(i) { 0 }
-            if (r > c) return true
-            if (r < c) return false
+            if (r > c) return 1
+            if (r < c) return -1
         }
-        return false
+        return 0
     }
 
-    internal fun parseVersionParts(raw: String): List<Int> {
+    /**
+     * Strict semantic version comparator: returns true ONLY when remoteTag > currentVersion.
+     * Examples:
+     *   isRemoteVersionNewer("v1.0.28", "1.0.28") -> false
+     *   isRemoteVersionNewer("v1.0.29", "1.0.28") -> true
+     *   isRemoteVersionNewer("v1.0.27", "1.0.28") -> false
+     */
+    fun isRemoteVersionNewer(remoteTag: String, currentVersion: String): Boolean =
+        compareVersions(remoteTag, currentVersion) > 0
+
+    fun parseVersionParts(raw: String): List<Int> {
         val cleaned = raw.trim()
             .removePrefix("v")
             .removePrefix("V")
@@ -74,11 +76,14 @@ object GitHubUpdateChecker {
             .substringBefore("+")
         if (cleaned.isBlank()) return emptyList()
         return cleaned.split(".")
-            .mapNotNull { part -> part.filter { it.isDigit() }.toIntOrNull() }
+            .mapNotNull { part ->
+                val numericPrefix = part.trim().takeWhile { it.isDigit() }
+                numericPrefix.toIntOrNull()
+            }
     }
 
     /**
-     * Anti-duplicate lock preventing rapid double-taps from launching multiple browser download intents.
+     * Anti-duplicate lock preventing rapid double-taps from launching multiple update actions.
      */
     fun tryAcquireDownloadLock(nowMs: Long = System.currentTimeMillis()): Boolean {
         val prev = lastDownloadTriggerMs.get()

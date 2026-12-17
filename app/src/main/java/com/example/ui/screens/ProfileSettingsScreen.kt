@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.data.AppUpdateCheckState
+import com.example.data.GitHubReleaseInfo
 import com.example.data.GitHubUpdateChecker
 import com.example.ui.components.CyberCard
 import com.example.ui.components.StatusBadge
@@ -79,7 +80,9 @@ import com.example.viewmodel.CyberLabUiState
 fun ProfileSettingsScreen(
     uiState: CyberLabUiState,
     onBack: () -> Unit,
-    onCheckForUpdates: () -> Unit
+    onCheckForUpdates: () -> Unit,
+    onUpdateNow: (GitHubReleaseInfo) -> Unit,
+    onResetUpdateLock: () -> Unit
 ) {
     val context = LocalContext.current
     var downloadNotice by remember { mutableStateOf<String?>(null) }
@@ -302,21 +305,42 @@ fun ProfileSettingsScreen(
                                             color = CyberTextPrimary
                                         )
                                         Spacer(modifier = Modifier.height(10.dp))
-                                        val targetUrl = updateState.release.apkDownloadUrl ?: updateState.release.releasePageUrl
+                                        val isLocked = uiState.isUpdateLocked
                                         Button(
-                                            onClick = { openReleaseDownloadSafely(targetUrl) },
+                                            onClick = { onUpdateNow(updateState.release) },
+                                            enabled = !isLocked,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(48.dp)
                                                 .testTag("download_update_button"),
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = CyberGreen,
-                                                contentColor = CyberBackground
+                                                contentColor = CyberBackground,
+                                                disabledContainerColor = CyberGreenContainer,
+                                                disabledContentColor = CyberGreen
                                             )
                                         ) {
-                                            Icon(Icons.Filled.CloudDownload, contentDescription = "Descargar nueva versión", modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Filled.CloudDownload, contentDescription = "Actualizar Ahora", modifier = Modifier.size(18.dp))
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Abrir Descarga de APK en GitHub", fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = if (isLocked) "Candado Anti-Duplicado Activo" else "Actualizar Ahora",
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        if (isLocked || (uiState.persistedUpdateTag == updateState.release.tagName && uiState.persistedUpdateDownloadId > 0L)) {
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            OutlinedButton(
+                                                onClick = onResetUpdateLock,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(48.dp)
+                                                    .testTag("reset_update_lock_button"),
+                                                border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.6f))
+                                            ) {
+                                                Icon(Icons.Filled.Refresh, contentDescription = "Reiniciar candado", tint = CyberCyan, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("Reiniciar Candado (${updateState.release.tagName})", color = CyberCyan)
+                                            }
                                         }
                                     }
                                 }
@@ -342,9 +366,10 @@ fun ProfileSettingsScreen(
                             }
                         }
 
-                        if (downloadNotice != null) {
+                        val activeStatus = uiState.updateStatusMessage ?: downloadNotice
+                        if (!activeStatus.isNullOrBlank()) {
                             Spacer(modifier = Modifier.height(6.dp))
-                            Text(text = downloadNotice!!, style = MaterialTheme.typography.labelSmall, color = CyberAmber)
+                            Text(text = activeStatus, style = MaterialTheme.typography.labelSmall, color = CyberAmber)
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))

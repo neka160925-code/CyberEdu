@@ -330,8 +330,13 @@ class CyberLabLogicTest {
 
     @Test
     fun githubUpdateCheckerComparesSemverAndEnforcesDownloadLock() {
+        assertEquals(listOf(1, 0, 28), GitHubUpdateChecker.parseVersionParts("v1.0.28"))
+        assertEquals(listOf(1, 0, 28), GitHubUpdateChecker.parseVersionParts("v1.0.28-rc1"))
         assertFalse(GitHubUpdateChecker.isRemoteVersionNewer("v1.0", "1.0"))
+        assertFalse(GitHubUpdateChecker.isRemoteVersionNewer("v1.0.28", "1.0.28"))
+        assertFalse(GitHubUpdateChecker.isRemoteVersionNewer("v1.0.27", "1.0.28"))
         assertFalse(GitHubUpdateChecker.isRemoteVersionNewer("v0.9.9", "1.0"))
+        assertTrue(GitHubUpdateChecker.isRemoteVersionNewer("v1.0.29", "1.0.28"))
         assertTrue(GitHubUpdateChecker.isRemoteVersionNewer("v1.0.1", "1.0"))
         assertTrue(GitHubUpdateChecker.isRemoteVersionNewer("v1.10", "1.2"))
 

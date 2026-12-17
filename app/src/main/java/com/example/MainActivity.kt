@@ -1,5 +1,7 @@
 package com.example
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -42,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -55,7 +58,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.ai.configureAppCheck
+import com.example.data.AppUpdateCheckState
+import com.example.data.GitHubUpdateChecker
 import com.example.model.PracticeTarget
+import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.screens.CheatSheetScreen
 import com.example.ui.screens.ConsoleScreen
 import com.example.ui.screens.CourseScreen
@@ -180,11 +186,22 @@ fun CyberLabApp(
     viewModel: CyberLabViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val isTopLevelRoute = TopLevelTabs.any { it.route == currentRoute }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    fun launchExternalUrlSafely(url: String): Boolean {
+        return try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            context.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     LaunchedEffect(uiState.recentXpNotice) {
         val msg = uiState.recentXpNotice
@@ -192,6 +209,26 @@ fun CyberLabApp(
             snackbarHostState.showSnackbar(msg)
             viewModel.dismissXpNotice()
         }
+    }
+
+    val availableUpdate = uiState.updateCheckState as? AppUpdateCheckState.UpdateAvailable
+    if (uiState.showUpdateDialog &&
+        availableUpdate != null &&
+        GitHubUpdateChecker.isRemoteVersionNewer(availableUpdate.release.tagName, availableUpdate.currentVersion)
+    ) {
+        UpdateAvailableDialog(
+            currentVersion = availableUpdate.currentVersion,
+            release = availableUpdate.release,
+            isLocked = uiState.isUpdateLocked,
+            persistedTag = uiState.persistedUpdateTag,
+            persistedDownloadId = uiState.persistedUpdateDownloadId,
+            statusMessage = uiState.updateStatusMessage,
+            onUpdateNow = { release ->
+                viewModel.triggerCompliantUpdateAction(release, ::launchExternalUrlSafely)
+            },
+            onResetLock = viewModel::resetUpdateLock,
+            onDismiss = viewModel::dismissUpdateDialog
+        )
     }
 
     fun navigateToTab(route: String) {
@@ -711,7 +748,11 @@ fun CyberLabApp(
                         ProfileSettingsScreen(
                             uiState = uiState,
                             onBack = { navController.popBackStack() },
-                            onCheckForUpdates = { viewModel.checkForAppUpdates(isAutomaticStartup = false) }
+                            onCheckForUpdates = { viewModel.checkForAppUpdates(isAutomaticStartup = false) },
+                            onUpdateNow = { release ->
+                                viewModel.triggerCompliantUpdateAction(release, ::launchExternalUrlSafely)
+                            },
+                            onResetUpdateLock = viewModel::resetUpdateLock
                         )
                     }
                 }

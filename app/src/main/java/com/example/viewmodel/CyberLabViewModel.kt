@@ -216,7 +216,12 @@ data class CyberLabUiState(
     val selectedRoadmapLevel: Int = 1,
     val realAuditLab: RealAuditLabState = RealAuditLabState(),
     val updateCheckState: AppUpdateCheckState = AppUpdateCheckState.Idle,
-    val updateBannerDismissed: Boolean = false
+    val updateBannerDismissed: Boolean = false,
+    val showUpdateDialog: Boolean = false,
+    val isUpdateLocked: Boolean = false,
+    val updateStatusMessage: String? = null,
+    val persistedUpdateTag: String = "",
+    val persistedUpdateDownloadId: Long = 0L
 ) {
     val totalLessonsCount: Int
         get() = modules.sumOf { it.lessons.size }
@@ -391,7 +396,9 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                 c2CompletedIds = saved.c2CompletedIds,
                 mitreCompletedIds = saved.mitreCompletedIds,
                 socNoiseLevel = saved.socNoiseLevel,
-                selectedRoadmapLevel = saved.selectedRoadmapLevel
+                selectedRoadmapLevel = saved.selectedRoadmapLevel,
+                persistedUpdateTag = saved.updateTrackingTag,
+                persistedUpdateDownloadId = saved.updateDownloadId
             )
         }
 
@@ -1257,7 +1264,8 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
             _uiState.update {
                 it.copy(
                     updateCheckState = AppUpdateCheckState.Checking,
-                    updateBannerDismissed = false
+                    updateBannerDismissed = false,
+                    updateStatusMessage = null
                 )
             }
         }
@@ -1269,14 +1277,103 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                 if (isAutomaticStartup && state is AppUpdateCheckState.Error) {
                     current
                 } else {
-                    current.copy(updateCheckState = state)
+                    val isUpdateNewer = state is AppUpdateCheckState.UpdateAvailable
+                    val shouldOpenDialog = isUpdateNewer && (
+                        !isAutomaticStartup ||
+                            (state as AppUpdateCheckState.UpdateAvailable).release.tagName != current.persistedUpdateTag
+                        )
+                    current.copy(
+                        updateCheckState = state,
+                        showUpdateDialog = shouldOpenDialog
+                    )
                 }
             }
         }
     }
 
+    fun openUpdateDialog() {
+        val current = _uiState.value.updateCheckState as? AppUpdateCheckState.UpdateAvailable ?: return
+        if (!GitHubUpdateChecker.isRemoteVersionNewer(current.release.tagName, current.currentVersion)) return
+        _uiState.update { it.copy(showUpdateDialog = true) }
+    }
+
+    fun dismissUpdateDialog() {
+        _uiState.update { it.copy(showUpdateDialog = false) }
+    }
+
     fun dismissUpdateBanner() {
         _uiState.update { it.copy(updateBannerDismissed = true) }
+    }
+
+    fun resetUpdateLock() {
+        GitHubUpdateChecker.resetDownloadLockForTest()
+        viewModelScope.launch {
+            prefsRepo.clearUpdateLock()
+            _uiState.update {
+                it.copy(
+                    isUpdateLocked = false,
+                    updateStatusMessage = "Candado reiniciado. Ya puedes volver a abrir el enlace de actualización."
+                )
+            }
+        }
+    }
+
+    fun triggerCompliantUpdateAction(
+        release: com.example.data.GitHubReleaseInfo,
+        onOpenUrl: (String) -> Boolean
+    ) {
+        if (_uiState.value.isUpdateLocked) return
+        _uiState.update {
+            it.copy(
+                isUpdateLocked = true,
+                updateStatusMessage = "Verificando candado anti-duplicados..."
+            )
+        }
+
+        val nowMs = System.currentTimeMillis()
+        if (!GitHubUpdateChecker.tryAcquireDownloadLock(nowMs)) {
+            _uiState.update {
+                it.copy(
+                    isUpdateLocked = false,
+                    updateStatusMessage = "Candado anti-duplicados activo: espera unos segundos antes de reintentar."
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            val trackingId = nowMs
+            val acquired = prefsRepo.tryLockUpdateForTag(
+                tagName = release.tagName,
+                trackingId = trackingId,
+                nowMs = nowMs
+            )
+            if (!acquired) {
+                _uiState.update {
+                    it.copy(
+                        isUpdateLocked = false,
+                        updateStatusMessage = "Candado DataStore activo: la versión ${release.tagName} ya fue abierta recientemente."
+                    )
+                }
+                return@launch
+            }
+
+            val targetUrl = release.apkDownloadUrl ?: release.releasePageUrl
+            val launched = onOpenUrl(targetUrl)
+            _uiState.update {
+                it.copy(
+                    isUpdateLocked = launched,
+                    updateStatusMessage = if (launched) {
+                        "Abriendo ${release.tagName} en GitHub oficial (candado DataStore #$trackingId activo)."
+                    } else {
+                        "No se encontró un navegador para abrir $targetUrl"
+                    }
+                )
+            }
+            if (!launched) {
+                prefsRepo.clearUpdateLock()
+            }
+        }
     }
 
     fun consumePendingTerminalCommand() {

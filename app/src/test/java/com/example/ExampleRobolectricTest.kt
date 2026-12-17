@@ -62,4 +62,20 @@ class ExampleRobolectricTest {
     assertEquals(1, dnsItems.size)
     assertEquals("104.16.132.229", dnsItems.first().data)
   }
+
+  @Test
+  fun `datastore update lock prevents duplicate triggers for same tag`() = kotlinx.coroutines.runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = com.example.data.CyberPreferencesRepository(context)
+    repo.clearUpdateLock()
+
+    val firstAcquired = repo.tryLockUpdateForTag("v1.0.29", trackingId = 101L, nowMs = 10_000L)
+    val duplicateBlocked = repo.tryLockUpdateForTag("v1.0.29", trackingId = 102L, nowMs = 12_000L)
+    val newerTagAllowed = repo.tryLockUpdateForTag("v1.0.30", trackingId = 103L, nowMs = 13_000L)
+
+    assertTrue(firstAcquired)
+    org.junit.Assert.assertFalse(duplicateBlocked)
+    assertTrue(newerTagAllowed)
+    repo.clearUpdateLock()
+  }
 }

@@ -71,10 +71,27 @@ jobs:
       - name: Configurar caché de Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Calcular etiqueta y versión exacta para Gradle y Release
+        id: release_meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            VER_NAME="${GITHUB_REF_NAME#v}"
+          else
+            TAG_NAME="v1.0.${GITHUB_RUN_NUMBER}"
+            VER_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VER_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
       - name: Dar permisos de ejecución a gradlew y compilar APK Debug
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleDebug \
+            -PversionName="${{ steps.release_meta.outputs.version_name }}" \
+            -PversionCode="${{ steps.release_meta.outputs.version_code }}" \
+            --no-daemon --stacktrace
           ls -lh app/build/outputs/apk/debug/app-debug.apk
 
       - name: Subir app-debug.apk como artefacto de Actions
@@ -83,15 +100,6 @@ jobs:
           name: cyberlab-ai-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
-      - name: Calcular etiqueta para GitHub Release
-        id: release_meta
-        run: |
-          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            echo "tag_name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag_name=v1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Publicar app-debug.apk en GitHub Releases
         uses: softprops/action-gh-release@v2
