@@ -676,4 +676,26 @@ class CyberLabLogicTest {
         assertTrue(apkCase.sourceCodeSnippet.contains("raw_password"))
         assertTrue(apkCase.questions.all { it.correctIndex in it.options.indices && it.remediationCode.isNotBlank() })
     }
+
+    @Test
+    fun termuxBridgeFormatsBashPythonAndSetupCommandCorrectly() {
+        val bashArg = com.example.data.TermuxBridge.buildBashArgument("nmap -sV 192.168.1.1")
+        assertTrue(bashArg.startsWith("nmap -sV 192.168.1.1;"))
+        assertTrue(bashArg.contains("read -p 'Presiona Enter para volver...'"))
+
+        val pythonCmd = com.example.data.TermuxBridge.buildPythonTermuxCommand("print('hola')")
+        assertTrue(pythonCmd.startsWith("python3 -c "))
+        assertTrue(pythonCmd.contains("print("))
+
+        assertEquals(
+            "com.termux.permission.RUN_COMMAND",
+            com.example.data.TermuxBridge.TERMUX_RUN_COMMAND_PERMISSION
+        )
+        assertTrue(
+            com.example.data.TermuxBridge.SETUP_EXTERNAL_APPS_COMMAND.contains("allow-external-apps = true")
+        )
+        assertTrue(
+            com.example.data.TermuxBridge.SETUP_EXTERNAL_APPS_COMMAND.contains("termux-reload-settings")
+        )
+    }
 }

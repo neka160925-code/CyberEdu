@@ -99,13 +99,16 @@ import com.example.data.BeginnerAcademyRepository
 import com.example.data.CommandAnatomyEngine
 import com.example.data.FriendlyCommandDiagnostic
 import com.example.data.GuidedStepItem
+import com.example.data.TermuxBridge
 import com.example.model.ActiveCtfMission
 import com.example.model.ActiveLessonLab
 import com.example.model.PracticeTarget
 import com.example.model.PythonTemplate
 import com.example.ui.components.CommandAnatomyBreakdown
 import com.example.ui.components.FriendlyCommandHelpCard
+import com.example.ui.components.RunInTermuxButton
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.rememberTermuxCommandLauncher
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberAmberContainer
 import com.example.ui.theme.CyberBackground
@@ -247,6 +250,7 @@ fun ConsoleScreen(
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var skulptReady by remember { mutableStateOf(false) }
     var webViewGeneration by remember { mutableIntStateOf(0) }
+    val launchInTermux = rememberTermuxCommandLauncher()
 
     val latestOnOutput by rememberUpdatedState(onPythonOutput)
     val latestOnError by rememberUpdatedState(onPythonError)
@@ -398,6 +402,7 @@ fun ConsoleScreen(
                 ActiveLessonLabBanner(
                     activeLab = activeLab,
                     onBackToLesson = { onBackToActiveLesson(activeLab.lessonId) },
+                    onRunInTermux = launchInTermux,
                     onDismiss = onDismissActiveLessonLab
                 )
                 Spacer(modifier = Modifier.height(10.dp))
@@ -419,6 +424,7 @@ fun ConsoleScreen(
                     onExecuteCommand = onExecuteTerminal,
                     onConsumePendingCommand = onConsumePendingTerminalCommand,
                     onAskMentorHelp = onAskMentorHelp,
+                    onRunInTermux = launchInTermux,
                     modifier = Modifier.weight(1f)
                 )
                 ConsoleMode.PYTHON -> PythonRunnerPane(
@@ -446,6 +452,7 @@ fun ConsoleScreen(
                             onPythonError("El motor Skulpt aún está inicializando. Intenta en un segundo.")
                         }
                     },
+                    onRunInTermux = launchInTermux,
                     onAskMentorReview = onAskMentorReviewPython,
                     onAskMentorHelp = onAskMentorHelp,
                     modifier = Modifier.weight(1f)
@@ -509,6 +516,7 @@ private fun KeyboardAccessoryBar(
 private fun ActiveLessonLabBanner(
     activeLab: ActiveLessonLab,
     onBackToLesson: () -> Unit,
+    onRunInTermux: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val accent = if (activeLab.isValidated) CyberGreen else CyberCyan
@@ -576,6 +584,13 @@ private fun ActiveLessonLabBanner(
                 CommandAnatomyBreakdown(
                     command = activeLab.expectedCommand,
                     headerLabel = "Anatomía del comando de esta misión"
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                RunInTermuxButton(
+                    command = activeLab.expectedCommand,
+                    onRunInTermux = onRunInTermux,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "active_lab_run_in_termux_button"
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -695,6 +710,7 @@ private fun SimulatedTerminalPane(
     onExecuteCommand: (String) -> Unit,
     onConsumePendingCommand: () -> Unit,
     onAskMentorHelp: (String) -> Unit,
+    onRunInTermux: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var commandFieldValue by remember { mutableStateOf(TextFieldValue("")) }
@@ -782,6 +798,7 @@ private fun SimulatedTerminalPane(
             onInsertSample = { sample ->
                 commandFieldValue = TextFieldValue(sample, TextRange(sample.length))
             },
+            onRunInTermux = onRunInTermux,
             onAskMentor = {
                 onAskMentorHelp(
                     "Soy principiante usando la Terminal Linux simulada de CyberLab. Explícame de forma sencilla qué hacen los comandos ifconfig, nmap y grep en una red doméstica autorizada."
@@ -962,6 +979,22 @@ private fun SimulatedTerminalPane(
                 )
             }
         }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        val termuxReadyCommand = commandFieldValue.text.trim().ifBlank {
+            uiState.activeLessonLab?.expectedCommand?.takeIf { it.isNotBlank() }
+                ?: uiState.terminalHistory.lastOrNull()?.command
+                    ?.takeIf { it.isNotBlank() && it.lowercase() !in setOf("help", "clear") }
+                ?: "nmap 192.168.1.0/24"
+        }
+        RunInTermuxButton(
+            command = termuxReadyCommand,
+            onRunInTermux = onRunInTermux,
+            modifier = Modifier.fillMaxWidth(),
+            label = "▶ Ejecutar en Termux Real (${termuxReadyCommand.take(26)})",
+            testTag = "terminal_run_in_termux_button"
+        )
     }
 }
 
@@ -972,6 +1005,7 @@ private fun PythonRunnerPane(
     onUpdateCode: (String) -> Unit,
     onSelectTemplate: (PythonTemplate) -> Unit,
     onRunCode: () -> Unit,
+    onRunInTermux: (String) -> Unit,
     onAskMentorReview: () -> Unit,
     onAskMentorHelp: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -1194,6 +1228,14 @@ private fun PythonRunnerPane(
             }
         }
 
+        RunInTermuxButton(
+            command = TermuxBridge.buildPythonTermuxCommand(uiState.pythonCode),
+            onRunInTermux = onRunInTermux,
+            modifier = Modifier.fillMaxWidth(),
+            label = "▶ Ejecutar en Termux Real (python3)",
+            testTag = "python_run_in_termux_button"
+        )
+
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1232,6 +1274,7 @@ private fun ConsoleGuidedModePanel(
     tagPrefix: String,
     showCommandAnatomy: Boolean = false,
     onInsertSample: (String) -> Unit,
+    onRunInTermux: ((String) -> Unit)? = null,
     onAskMentor: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -1311,6 +1354,15 @@ private fun ConsoleGuidedModePanel(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = CyberCyan
                                     )
+                                    if (onRunInTermux != null) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        RunInTermuxButton(
+                                            command = step.commandOrCode,
+                                            onRunInTermux = onRunInTermux,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            testTag = "${tagPrefix}_termux_${step.stepNumber}"
+                                        )
+                                    }
                                 } else {
                                     Text(
                                         text = step.commandOrCode,

@@ -319,6 +319,24 @@ for nombre, contenido in archivos_en_router.items():
             targetTab = PracticeTarget.TERMINAL
         ),
         CheatSheetItem(
+            id = "cs_whois_domain",
+            title = "whois — Información de registro de dominio",
+            category = CheatSheetCategory.TERMUX,
+            commandOrCode = "whois cloudflare.com",
+            explanation = "Consulta datos públicos de registro de un dominio (registrador, fechas de vigencia y servidores de nombres NS) directamente en Termux.",
+            tip = "Si Termux indica que whois no existe, instálalo con: pkg install whois -y.",
+            targetTab = PracticeTarget.TERMINAL
+        ),
+        CheatSheetItem(
+            id = "cs_curl_headers",
+            title = "curl -I — Auditar cabeceras HTTP reales",
+            category = CheatSheetCategory.TERMUX,
+            commandOrCode = "curl -I https://cloudflare.com",
+            explanation = "Realiza una petición HEAD real para inspeccionar cabeceras de seguridad como HSTS, CSP y Server sin descargar el cuerpo completo.",
+            tip = "Ideal para ejecutar en Termux Real y comprobar la configuración HTTPS de tus propios sitios.",
+            targetTab = PracticeTarget.TERMINAL
+        ),
+        CheatSheetItem(
             id = "cs_termux_update",
             title = "pkg update — Actualizar catálogo en Termux",
             category = CheatSheetCategory.TERMUX,

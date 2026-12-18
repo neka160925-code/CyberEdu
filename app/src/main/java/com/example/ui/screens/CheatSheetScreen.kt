@@ -43,13 +43,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.data.TermuxBridge
 import com.example.model.CheatSheetCategory
 import com.example.model.CheatSheetItem
 import com.example.model.PracticeTarget
 import com.example.ui.components.CommandAnatomyBreakdown
 import com.example.ui.components.CyberCard
+import com.example.ui.components.RunInTermuxButton
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.TerminalCodeBox
+import com.example.ui.components.rememberTermuxCommandLauncher
 import com.example.ui.theme.CyberBackground
 import com.example.ui.theme.CyberBorder
 import com.example.ui.theme.CyberCyan
@@ -66,6 +69,7 @@ fun CheatSheetScreen(
 ) {
     var selectedCategory by remember { mutableStateOf<CheatSheetCategory?>(null) }
     var searchQuery by remember { mutableStateOf("") }
+    val launchInTermux = rememberTermuxCommandLauncher()
 
     val filtered = remember(items, selectedCategory, searchQuery) {
         items.filter { item ->
@@ -199,7 +203,15 @@ fun CheatSheetScreen(
                 items(filtered, key = { it.id }) { item ->
                     CheatSheetCard(
                         item = item,
-                        onTryClick = { onTryInConsole(item.targetTab, item.commandOrCode) }
+                        onTryClick = { onTryInConsole(item.targetTab, item.commandOrCode) },
+                        onRunInTermux = {
+                            val cmd = if (item.targetTab == PracticeTarget.PYTHON) {
+                                TermuxBridge.buildPythonTermuxCommand(item.commandOrCode)
+                            } else {
+                                item.commandOrCode
+                            }
+                            launchInTermux(cmd)
+                        }
                     )
                 }
             }
@@ -210,7 +222,8 @@ fun CheatSheetScreen(
 @Composable
 private fun CheatSheetCard(
     item: CheatSheetItem,
-    onTryClick: () -> Unit
+    onTryClick: () -> Unit,
+    onRunInTermux: () -> Unit
 ) {
     val isPython = item.targetTab == PracticeTarget.PYTHON
     val accent = if (isPython) CyberCyan else CyberGreen
@@ -291,5 +304,15 @@ private fun CheatSheetCard(
                 style = MaterialTheme.typography.labelLarge
             )
         }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        RunInTermuxButton(
+            command = if (isPython) TermuxBridge.buildPythonTermuxCommand(item.commandOrCode) else item.commandOrCode,
+            onRunInTermux = { onRunInTermux() },
+            modifier = Modifier.fillMaxWidth(),
+            label = if (isPython) "▶ Ejecutar en Termux Real (python3)" else "▶ Ejecutar en Termux Real",
+            testTag = "cheatsheet_termux_${item.id}"
+        )
     }
 }

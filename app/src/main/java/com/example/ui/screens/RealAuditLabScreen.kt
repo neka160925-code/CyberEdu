@@ -74,8 +74,10 @@ import com.example.data.PortRiskLevel
 import com.example.data.RealNetworkAuditEngine
 import com.example.data.TcpPortScanResult
 import com.example.ui.components.CyberCard
+import com.example.ui.components.RunInTermuxButton
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.TerminalCodeBox
+import com.example.ui.components.rememberTermuxCommandLauncher
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberAmberContainer
 import com.example.ui.theme.CyberBackground
@@ -132,6 +134,7 @@ fun RealAuditLabScreen(
 ) {
     // 0=Mi Wi-Fi, 1=Router, 2=Puertos TCP, 3=Blanco 8085, 4=Web/SSL, 5=DNS DoH, 6=Checklist 5P, 7=Navaja Suiza, 8=Apps y Permisos
     var selectedTab by remember { mutableIntStateOf(0) }
+    val launchInTermux = rememberTermuxCommandLauncher()
 
     LaunchedEffect(Unit) {
         onRefreshNetwork()
@@ -263,7 +266,8 @@ fun RealAuditLabScreen(
                                 state = state,
                                 onRefreshNetwork = onRefreshNetwork,
                                 onStartScan = onStartLanScan,
-                                onCancelScan = onCancelLanScan
+                                onCancelScan = onCancelLanScan,
+                                onRunInTermux = launchInTermux
                             )
                         }
                         item {
@@ -314,7 +318,8 @@ fun RealAuditLabScreen(
                                         onSelectPortTargetIp(host.ip)
                                         selectedTab = 2
                                         onStartPortScan(host.ip)
-                                    }
+                                    },
+                                    onRunInTermux = launchInTermux
                                 )
                             }
                         }
@@ -335,7 +340,8 @@ fun RealAuditLabScreen(
                             TcpPortScannerCard(
                                 state = state,
                                 onTargetIpChange = onSelectPortTargetIp,
-                                onStartScan = { onStartPortScan(null) }
+                                onStartScan = { onStartPortScan(null) },
+                                onRunInTermux = launchInTermux
                             )
                         }
                         if (state.portResults.isNotEmpty()) {
@@ -374,7 +380,8 @@ fun RealAuditLabScreen(
                             WebSslAuditInputCard(
                                 state = state,
                                 onUrlChange = onUpdateWebUrl,
-                                onRunAudit = onRunWebAudit
+                                onRunAudit = onRunWebAudit,
+                                onRunInTermux = launchInTermux
                             )
                         }
                         state.webAuditResult?.let { audit ->
@@ -389,7 +396,8 @@ fun RealAuditLabScreen(
                             DnsLookupCard(
                                 state = state,
                                 onDomainChange = onUpdateDnsDomain,
-                                onRunQuery = onRunDnsQuery
+                                onRunQuery = onRunDnsQuery,
+                                onRunInTermux = launchInTermux
                             )
                         }
                         state.dnsBundle?.let { bundle ->
@@ -449,7 +457,8 @@ private fun LanScannerControlCard(
     state: RealAuditLabState,
     onRefreshNetwork: () -> Unit,
     onStartScan: () -> Unit,
-    onCancelScan: () -> Unit
+    onCancelScan: () -> Unit,
+    onRunInTermux: (String) -> Unit
 ) {
     val net = state.detectedNetwork
     CyberCard(borderColor = CyberCyan.copy(alpha = 0.55f)) {
@@ -569,13 +578,23 @@ private fun LanScannerControlCard(
                 Text("Escanear Subred (1..254)", fontWeight = FontWeight.Bold)
             }
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        val nmapSubnetCmd = "nmap -sn ${net?.cidrDisplay ?: "192.168.1.0/24"}"
+        RunInTermuxButton(
+            command = nmapSubnetCmd,
+            onRunInTermux = onRunInTermux,
+            modifier = Modifier.fillMaxWidth(),
+            label = "▶ Ejecutar en Termux Real ($nmapSubnetCmd)",
+            testTag = "lan_run_in_termux_button"
+        )
     }
 }
 
 @Composable
 private fun LanHostCard(
     host: LanHostResult,
-    onAuditPorts: () -> Unit
+    onAuditPorts: () -> Unit,
+    onRunInTermux: (String) -> Unit
 ) {
     CyberCard(borderColor = if (host.isLocalDevice) CyberGreen.copy(alpha = 0.7f) else CyberBorder) {
         Row(
@@ -622,6 +641,14 @@ private fun LanHostCard(
         ) {
             Text("Auditar Puertos TCP de ${host.ip}", color = CyberCyan)
         }
+        Spacer(modifier = Modifier.height(6.dp))
+        RunInTermuxButton(
+            command = "nmap -sV ${host.ip}",
+            onRunInTermux = onRunInTermux,
+            modifier = Modifier.fillMaxWidth(),
+            label = "▶ Ejecutar en Termux Real (nmap -sV ${host.ip})",
+            testTag = "lan_host_termux_${host.ip}"
+        )
     }
 }
 
@@ -629,7 +656,8 @@ private fun LanHostCard(
 private fun TcpPortScannerCard(
     state: RealAuditLabState,
     onTargetIpChange: (String) -> Unit,
-    onStartScan: () -> Unit
+    onStartScan: () -> Unit,
+    onRunInTermux: (String) -> Unit
 ) {
     CyberCard(borderColor = CyberGreen.copy(alpha = 0.55f)) {
         Text(
@@ -720,6 +748,17 @@ private fun TcpPortScannerCard(
             Spacer(modifier = Modifier.width(8.dp))
             Text("Escanear 16 Puertos TCP", fontWeight = FontWeight.Bold)
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        val targetIp = state.selectedPortTargetIp.ifBlank {
+            state.detectedGatewayIp.ifBlank { "192.168.1.1" }
+        }
+        RunInTermuxButton(
+            command = "nmap -sV $targetIp",
+            onRunInTermux = onRunInTermux,
+            modifier = Modifier.fillMaxWidth(),
+            label = "▶ Ejecutar en Termux Real (nmap -sV $targetIp)",
+            testTag = "tcp_port_termux_button"
+        )
     }
 }
 
@@ -777,7 +816,8 @@ private fun TcpPortResultCard(result: TcpPortScanResult) {
 private fun WebSslAuditInputCard(
     state: RealAuditLabState,
     onUrlChange: (String) -> Unit,
-    onRunAudit: (String?) -> Unit
+    onRunAudit: (String?) -> Unit,
+    onRunInTermux: (String) -> Unit
 ) {
     val samples = listOf("https://cloudflare.com", "https://github.com", "https://wikipedia.org")
     CyberCard(borderColor = CyberCyan.copy(alpha = 0.55f)) {
@@ -854,6 +894,15 @@ private fun WebSslAuditInputCard(
                 Text("Auditar SSL y Cabeceras", fontWeight = FontWeight.Bold)
             }
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        val curlUrl = state.webAuditUrl.trim().ifBlank { "https://cloudflare.com" }
+        RunInTermuxButton(
+            command = "curl -I $curlUrl",
+            onRunInTermux = onRunInTermux,
+            modifier = Modifier.fillMaxWidth(),
+            label = "▶ Ejecutar en Termux Real (curl -I)",
+            testTag = "web_ssl_termux_button"
+        )
     }
 }
 
@@ -976,7 +1025,8 @@ private fun WebSslAuditResultsSection(audit: com.example.data.WebSecurityAuditRe
 private fun DnsLookupCard(
     state: RealAuditLabState,
     onDomainChange: (String) -> Unit,
-    onRunQuery: (String?) -> Unit
+    onRunQuery: (String?) -> Unit,
+    onRunInTermux: (String) -> Unit
 ) {
     val samples = listOf("cloudflare.com", "github.com", "google.com")
     CyberCard(borderColor = CyberCyan.copy(alpha = 0.55f)) {
@@ -1053,6 +1103,15 @@ private fun DnsLookupCard(
                 Text("Consultar Registros A/AAAA/MX/TXT/NS", fontWeight = FontWeight.Bold)
             }
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        val targetDomain = state.dnsQueryDomain.trim().ifBlank { "cloudflare.com" }
+        RunInTermuxButton(
+            command = "whois $targetDomain",
+            onRunInTermux = onRunInTermux,
+            modifier = Modifier.fillMaxWidth(),
+            label = "▶ Ejecutar en Termux Real (whois $targetDomain)",
+            testTag = "dns_whois_termux_button"
+        )
     }
 }
 
