@@ -9,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -207,7 +209,7 @@ fun CourseScreen(
                         GuidedStepCard(
                             stepTag = "PASO 1 · FUNDAMENTOS",
                             title = "Empieza Aquí · Nivel 0 con Analogías",
-                            description = "Comprende las bases de redes y seguridad con ejemplos cotidianos antes de practicar.",
+                            description = "Bases de redes y seguridad con ejemplos cotidianos.",
                             statusText = if (uiState.levelZeroCompleted) "Completado ✓" else "Recomendado iniciar aquí",
                             icon = Icons.Default.Lightbulb,
                             accent = if (uiState.levelZeroCompleted) CyberGreen else CyberCyan,
@@ -228,7 +230,7 @@ fun CourseScreen(
                         GuidedStepCard(
                             stepTag = "PASO 2 · METODOLOGÍA ÉTICA",
                             title = "Hacking Ético y Pentesting",
-                            description = "Aprende las fases de auditoría en entornos seguros y redacta reportes de remediación.",
+                            description = "Fases de auditoría en entornos seguros.",
                             statusText = "$pentestSolved/$pentestTotal objetivos completados",
                             icon = Icons.Default.GppGood,
                             accent = CyberGreen,
@@ -310,7 +312,7 @@ fun CourseScreen(
                         GuidedStepCard(
                             stepTag = "PASO 4 · CERTIFICACIÓN",
                             title = "Examen Final y Diploma Digital",
-                            description = "Evalúa lo aprendido en el curso y obtén tu diploma digital verificable.",
+                            description = "Evalúa lo aprendido y obtén tu diploma digital.",
                             statusText = examSubtitle,
                             icon = if (uiState.hasEarnedDiploma) Icons.Default.Verified
                             else if (uiState.allModulesCompleted) Icons.Default.School
@@ -403,6 +405,7 @@ private fun UpdateNotificationBanner(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LearningPathProgressHeader(
     uiState: CyberLabUiState,
@@ -415,6 +418,14 @@ private fun LearningPathProgressHeader(
     val completedSteps = uiState.completedLessonsCount + if (uiState.levelZeroCompleted) 1 else 0
     val overallProgress = if (totalSteps == 0) 0f else (completedSteps.toFloat() / totalSteps.toFloat()).coerceIn(0f, 1f)
     val percentText = "${(overallProgress * 100f).roundToInt()}%"
+    val courseLevelLabel = when {
+        completedSteps == 0 -> "Nivel 0 · Principiante"
+        overallProgress < 0.25f -> "Nivel 1 · Principiante"
+        overallProgress < 0.50f -> "Nivel 2 · Explorador de Red"
+        overallProgress < 0.75f -> "Nivel 3 · Programador Ético"
+        overallProgress < 0.95f -> "Nivel 4 · Defensor Digital"
+        else -> "Nivel 5 · Auditor Ético"
+    }
 
     CyberCard(
         borderColor = CyberGreen.copy(alpha = 0.45f),
@@ -425,26 +436,12 @@ private fun LearningPathProgressHeader(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Tu ruta de aprendizaje",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                    color = CyberTextPrimary
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatusBadge(
-                        text = "Nivel ${rank.level} · ${rank.title}",
-                        accentColor = CyberGreen,
-                        containerColor = CyberGreenContainer
-                    )
-                    StatusBadge(
-                        text = "${rank.currentXp} XP",
-                        accentColor = CyberAmber,
-                        containerColor = CyberAmberContainer
-                    )
-                }
-            }
+            Text(
+                text = "Tu ruta de aprendizaje",
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                color = CyberTextPrimary,
+                modifier = Modifier.weight(1f)
+            )
             IconButton(
                 onClick = onOpenProfileSettings,
                 modifier = Modifier.testTag("profile_settings_button")
@@ -455,6 +452,25 @@ private fun LearningPathProgressHeader(
                     tint = if (uiState.updateCheckState is AppUpdateCheckState.UpdateAvailable) CyberGreen else CyberCyan
                 )
             }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            StatusBadge(
+                text = courseLevelLabel,
+                accentColor = CyberGreen,
+                containerColor = CyberGreenContainer
+            )
+            StatusBadge(
+                text = "${rank.currentXp} XP",
+                accentColor = CyberAmber,
+                containerColor = CyberAmberContainer
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -653,9 +669,7 @@ private fun GuidedStepCard(
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = CyberTextSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    color = CyberTextSecondary
                 )
                 Text(
                     text = statusText,
@@ -909,9 +923,7 @@ private fun ReviewToolsSection(
                     Text(
                         text = "Diccionario con ejemplos cotidianos y consejos de defensa.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = CyberTextSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        color = CyberTextSecondary
                     )
                 }
                 Icon(
@@ -959,9 +971,7 @@ private fun ReviewToolsSection(
                     Text(
                         text = "Rango: $analystTierTitle · Racha ${dailyStreakCount}d · Mejor $dailyBestScore/5",
                         style = MaterialTheme.typography.bodySmall,
-                        color = CyberAmber,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        color = CyberAmber
                     )
                 }
                 Icon(
