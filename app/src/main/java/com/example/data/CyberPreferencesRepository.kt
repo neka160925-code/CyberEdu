@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.SavedPythonScript
 import com.example.model.WifiEncryption
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -60,7 +61,9 @@ data class PersistedCyberState(
     val freeExplorationMode: Boolean = false,
     val updateTrackingTag: String = "",
     val updateDownloadId: Long = 0L,
-    val updateLockTimestampMs: Long = 0L
+    val updateLockTimestampMs: Long = 0L,
+    val savedPythonScripts: List<SavedPythonScript> = emptyList(),
+    val userGeminiApiKey: String = ""
 )
 
 class CyberPreferencesRepository(private val context: Context) {
@@ -110,6 +113,8 @@ class CyberPreferencesRepository(private val context: Context) {
         val UPDATE_TRACKING_TAG = stringPreferencesKey("update_tracking_tag")
         val UPDATE_DOWNLOAD_ID = longPreferencesKey("update_download_id")
         val UPDATE_LOCK_TIMESTAMP_MS = longPreferencesKey("update_lock_timestamp_ms")
+        val SAVED_PYTHON_SCRIPTS = stringPreferencesKey("saved_python_scripts_b64")
+        val USER_GEMINI_API_KEY = stringPreferencesKey("user_gemini_api_key")
     }
 
     val stateFlow: Flow<PersistedCyberState> = context.cyberDataStore.data.map { prefs ->
@@ -159,7 +164,9 @@ class CyberPreferencesRepository(private val context: Context) {
             freeExplorationMode = prefs[Keys.FREE_EXPLORATION_MODE] ?: false,
             updateTrackingTag = prefs[Keys.UPDATE_TRACKING_TAG] ?: "",
             updateDownloadId = prefs[Keys.UPDATE_DOWNLOAD_ID] ?: 0L,
-            updateLockTimestampMs = prefs[Keys.UPDATE_LOCK_TIMESTAMP_MS] ?: 0L
+            updateLockTimestampMs = prefs[Keys.UPDATE_LOCK_TIMESTAMP_MS] ?: 0L,
+            savedPythonScripts = SavedPythonScriptCodec.decodeList(prefs[Keys.SAVED_PYTHON_SCRIPTS]),
+            userGeminiApiKey = prefs[Keys.USER_GEMINI_API_KEY] ?: ""
         )
     }
 
@@ -702,6 +709,51 @@ class CyberPreferencesRepository(private val context: Context) {
     suspend fun setFreeExplorationMode(enabled: Boolean) {
         context.cyberDataStore.edit { prefs ->
             prefs[Keys.FREE_EXPLORATION_MODE] = enabled
+        }
+    }
+
+    suspend fun saveUserGeminiApiKey(apiKey: String) {
+        context.cyberDataStore.edit { prefs ->
+            prefs[Keys.USER_GEMINI_API_KEY] = apiKey.trim()
+        }
+    }
+
+    suspend fun saveCustomPythonScript(
+        title: String,
+        code: String,
+        nowMs: Long = System.currentTimeMillis()
+    ): SavedPythonScript {
+        val cleanTitle = title.trim().ifBlank { "mi_script.py" }
+        var savedEntry = SavedPythonScript(
+            id = "usr_${nowMs}",
+            title = cleanTitle,
+            code = code,
+            updatedAtMs = nowMs
+        )
+        context.cyberDataStore.edit { prefs ->
+            val existing = SavedPythonScriptCodec.decodeList(prefs[Keys.SAVED_PYTHON_SCRIPTS]).toMutableList()
+            val matchIndex = existing.indexOfFirst { it.title.equals(cleanTitle, ignoreCase = true) }
+            if (matchIndex >= 0) {
+                savedEntry = existing[matchIndex].copy(
+                    title = cleanTitle,
+                    code = code,
+                    updatedAtMs = nowMs
+                )
+                existing[matchIndex] = savedEntry
+            } else {
+                existing.add(0, savedEntry)
+            }
+            val capped = existing.sortedByDescending { it.updatedAtMs }.take(25)
+            prefs[Keys.SAVED_PYTHON_SCRIPTS] = SavedPythonScriptCodec.encodeList(capped)
+        }
+        return savedEntry
+    }
+
+    suspend fun deleteCustomPythonScript(scriptId: String) {
+        context.cyberDataStore.edit { prefs ->
+            val updated = SavedPythonScriptCodec.decodeList(prefs[Keys.SAVED_PYTHON_SCRIPTS])
+                .filterNot { it.id == scriptId }
+            prefs[Keys.SAVED_PYTHON_SCRIPTS] = SavedPythonScriptCodec.encodeList(updated)
         }
     }
 

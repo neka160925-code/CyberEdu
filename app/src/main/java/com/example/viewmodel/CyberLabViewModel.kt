@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
+import com.example.ai.GeminiScriptGenerator
 import com.example.ai.MentorRepository
 import com.example.data.AnalystRankProgress
 import com.example.data.AndroidSecurityCheckItem
@@ -61,6 +62,7 @@ import com.example.model.MentorMessage
 import com.example.model.PracticeTarget
 import com.example.model.PythonTemplate
 import com.example.model.RouterLabState
+import com.example.model.SavedPythonScript
 import com.example.model.TerminalEntry
 import com.example.model.WifiEncryption
 import com.google.firebase.ai.type.Content
@@ -202,9 +204,16 @@ data class CyberLabUiState(
     ),
     val consoleMode: ConsoleMode = ConsoleMode.TERMINAL,
     val pendingTerminalCommand: String = "",
-    val pythonTemplates: List<PythonTemplate> = CyberCourseRepository.getPythonTemplates(),
+    val pythonTemplates: List<PythonTemplate> = CyberCourseRepository.getAllPythonWorkshopTemplates(),
     val pythonCode: String = CyberCourseRepository.getPythonTemplates().first().code,
-    val pythonOutput: String = "Pulsa 'Ejecutar Python' para correr tu script localmente con Skulpt (sin internet).",
+    val activePythonScriptTitle: String = "generador_claves.py",
+    val savedPythonScripts: List<SavedPythonScript> = emptyList(),
+    val userGeminiApiKey: String = "",
+    val pythonAiPrompt: String = "",
+    val isGeneratingPythonScript: Boolean = false,
+    val pythonAiStatusMessage: String? = null,
+    val pythonAiIsError: Boolean = false,
+    val pythonOutput: String = "Pulsa 'Ejecutar en Skulpt' para probar offline o 'Ejecutar en Termux Real' para scripts con red/archivos.",
     val isPythonRunning: Boolean = false,
     val pythonHasError: Boolean = false,
     val mentorMessages: List<MentorMessage> = listOf(
@@ -367,6 +376,7 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
     private var activeHttpTesterJob: Job? = null
     private var activePwnedJob: Job? = null
     private var activeApkDownloadJob: Job? = null
+    private var activePythonScriptGenJob: Job? = null
     private var localHttpServer: LocalVulnerableHttpServer? = null
     private var terminalSeq = 2L
 
@@ -440,7 +450,9 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                 selectedRoadmapLevel = saved.selectedRoadmapLevel,
                 freeExplorationMode = saved.freeExplorationMode,
                 persistedUpdateTag = saved.updateTrackingTag,
-                persistedUpdateDownloadId = saved.updateDownloadId
+                persistedUpdateDownloadId = saved.updateDownloadId,
+                savedPythonScripts = saved.savedPythonScripts,
+                userGeminiApiKey = saved.userGeminiApiKey
             )
         }
 
@@ -2018,11 +2030,142 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun selectPythonTemplate(template: PythonTemplate) {
+        val suggestedName = template.fileName.ifBlank { "${template.id.removePrefix("tpl_")}.py" }
         openPythonWithCode(template.code)
+        val engineHint = if (template.isTermuxRecommended) {
+            "Esta plantilla usa módulos reales de Python 3 (red/archivos): ejecútala con '▶ Ejecutar en Termux Real'."
+        } else {
+            "Pulsa 'Ejecutar en Skulpt' para correrla offline o envíala a Termux Real."
+        }
         _uiState.update {
             it.copy(
-                pythonOutput = "Plantilla '${template.title}' cargada. Pulsa Ejecutar para probarla."
+                activePythonScriptTitle = suggestedName,
+                pythonAiStatusMessage = null,
+                pythonAiIsError = false,
+                pythonOutput = "Plantilla '${template.title}' cargada. $engineHint"
             )
+        }
+    }
+
+    fun updatePythonAiPrompt(prompt: String) {
+        _uiState.update {
+            it.copy(
+                pythonAiPrompt = prompt,
+                pythonAiIsError = false
+            )
+        }
+    }
+
+    fun saveUserGeminiApiKey(apiKey: String) {
+        val clean = apiKey.trim()
+        _uiState.update { it.copy(userGeminiApiKey = clean) }
+        viewModelScope.launch {
+            prefsRepo.saveUserGeminiApiKey(clean)
+            if (clean.isEmpty()) {
+                showXpNotice("Clave API de Gemini eliminada de este dispositivo.")
+            } else {
+                showXpNotice("Clave API de Gemini guardada localmente.")
+            }
+        }
+    }
+
+    fun generatePythonScriptWithGemini(promptOverride: String? = null) {
+        val effectivePrompt = (promptOverride ?: _uiState.value.pythonAiPrompt).trim()
+        val apiKey = _uiState.value.userGeminiApiKey.trim()
+        if (effectivePrompt.isNotBlank() && promptOverride != null) {
+            _uiState.update { it.copy(pythonAiPrompt = effectivePrompt) }
+        }
+        if (apiKey.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    isGeneratingPythonScript = false,
+                    pythonAiIsError = true,
+                    pythonAiStatusMessage = "Configura primero tu GEMINI_API_KEY personal en Perfil y Ajustes para generar scripts con IA."
+                )
+            }
+            return
+        }
+        if (effectivePrompt.length < 6) {
+            _uiState.update {
+                it.copy(
+                    isGeneratingPythonScript = false,
+                    pythonAiIsError = true,
+                    pythonAiStatusMessage = "Describe en al menos unas palabras qué herramienta defensiva en Python necesitas."
+                )
+            }
+            return
+        }
+
+        activePythonScriptGenJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isGeneratingPythonScript = true,
+                pythonAiIsError = false,
+                pythonAiStatusMessage = "Generando script Python 3 ético con ${GeminiScriptGenerator.MODEL_NAME}..."
+            )
+        }
+
+        activePythonScriptGenJob = viewModelScope.launch {
+            val result = GeminiScriptGenerator.generateDefensiveScript(
+                apiKey = apiKey,
+                userPrompt = effectivePrompt
+            )
+            result.onSuccess { generated ->
+                prefsRepo.savePythonCode(generated.code)
+                _uiState.update {
+                    it.copy(
+                        pythonCode = generated.code,
+                        activePythonScriptTitle = generated.fileName,
+                        isGeneratingPythonScript = false,
+                        pythonAiIsError = false,
+                        pythonAiStatusMessage = "Script '${generated.fileName}' listo. Puedes guardarlo o ejecutarlo en Skulpt / Termux Real.",
+                        pythonOutput = "Código '${generated.fileName}' generado con IA. Revisa los comentarios y ejecútalo en Skulpt o Termux Real."
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isGeneratingPythonScript = false,
+                        pythonAiIsError = true,
+                        pythonAiStatusMessage = err.localizedMessage ?: "No se pudo generar el script con Gemini."
+                    )
+                }
+            }
+        }
+    }
+
+    fun saveCurrentPythonScript(titleInput: String) {
+        val code = _uiState.value.pythonCode
+        if (code.isBlank()) {
+            showXpNotice("El editor está vacío. Escribe o genera un script antes de guardar.")
+            return
+        }
+        val normalized = titleInput.trim()
+            .ifBlank { _uiState.value.activePythonScriptTitle.ifBlank { "mi_script.py" } }
+            .let { if (it.endsWith(".py", ignoreCase = true)) it else "$it.py" }
+        viewModelScope.launch {
+            val saved = prefsRepo.saveCustomPythonScript(title = normalized, code = code)
+            _uiState.update { it.copy(activePythonScriptTitle = saved.title) }
+            showXpNotice("Script '${saved.title}' guardado en Mis Scripts.")
+        }
+    }
+
+    fun loadSavedPythonScript(script: SavedPythonScript) {
+        openPythonWithCode(script.code)
+        _uiState.update {
+            it.copy(
+                activePythonScriptTitle = script.title,
+                pythonAiStatusMessage = null,
+                pythonAiIsError = false,
+                pythonOutput = "Script guardado '${script.title}' cargado en el editor."
+            )
+        }
+    }
+
+    fun deleteSavedPythonScript(scriptId: String) {
+        viewModelScope.launch {
+            prefsRepo.deleteCustomPythonScript(scriptId)
+            showXpNotice("Script eliminado de Mis Scripts.")
         }
     }
 

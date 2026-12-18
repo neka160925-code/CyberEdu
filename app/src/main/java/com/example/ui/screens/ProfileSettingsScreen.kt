@@ -23,12 +23,17 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.InstallMobile
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -39,12 +44,16 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +64,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.data.ApkDownloadState
@@ -91,10 +102,19 @@ fun ProfileSettingsScreen(
     onUpdateNow: (GitHubReleaseInfo) -> Unit,
     onInstallReadyApk: (File) -> Unit,
     onRequestUnknownSourcesPermission: () -> Unit,
-    onResetUpdateLock: () -> Unit
+    onResetUpdateLock: () -> Unit,
+    onSaveGeminiApiKey: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     var downloadNotice by remember { mutableStateOf<String?>(null) }
+    var apiKeyDraft by remember { mutableStateOf(uiState.userGeminiApiKey) }
+    var showApiKey by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.userGeminiApiKey) {
+        if (apiKeyDraft != uiState.userGeminiApiKey) {
+            apiKeyDraft = uiState.userGeminiApiKey
+        }
+    }
 
     fun openReleaseDownloadSafely(url: String) {
         if (!GitHubUpdateChecker.tryAcquireDownloadLock()) {
@@ -200,6 +220,135 @@ fun ProfileSettingsScreen(
                             ProfileStatChip("Lecciones", "${uiState.completedLessonsCount}/${uiState.totalLessonsCount}", Modifier.weight(1f))
                             ProfileStatChip("Banderas CTF", "${uiState.solvedCtfIds.size + uiState.pentestSolvedIds.size}", Modifier.weight(1f))
                             ProfileStatChip("Checklist Casa", "${uiState.homeAuditChecklistIds.size}/5", Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                // Personal Gemini API Key Card for Python Script Generator
+                item {
+                    val hasSavedKey = uiState.userGeminiApiKey.isNotBlank()
+                    CyberCard(
+                        borderColor = if (hasSavedKey) CyberGreen.copy(alpha = 0.65f) else CyberAmber.copy(alpha = 0.65f)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Key,
+                                    contentDescription = "Clave API de Gemini",
+                                    tint = if (hasSavedKey) CyberGreen else CyberAmber,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = "Clave API de Gemini (Taller Python)",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = CyberTextPrimary
+                                    )
+                                    Text(
+                                        text = "Modelo gratuito gemini-2.5-flash",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CyberCyan
+                                    )
+                                }
+                            }
+                            StatusBadge(
+                                text = if (hasSavedKey) "Configurada" else "Sin clave",
+                                accentColor = if (hasSavedKey) CyberGreen else CyberAmber,
+                                containerColor = if (hasSavedKey) CyberGreenContainer else CyberAmberContainer
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Ingresa tu propia GEMINI_API_KEY de Google AI Studio para generar scripts defensivos desde la pestaña Python. Se guarda únicamente en este teléfono (DataStore) y nunca se incluye en el APK.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CyberTextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        OutlinedTextField(
+                            value = apiKeyDraft,
+                            onValueChange = { apiKeyDraft = it },
+                            label = { Text("GEMINI_API_KEY personal") },
+                            placeholder = { Text("AIzaSy...") },
+                            singleLine = true,
+                            visualTransformation = if (showApiKey) {
+                                VisualTransformation.None
+                            } else {
+                                PasswordVisualTransformation()
+                            },
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { showApiKey = !showApiKey },
+                                    modifier = Modifier.testTag("settings_toggle_api_key_visibility")
+                                ) {
+                                    Icon(
+                                        imageVector = if (showApiKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                        contentDescription = if (showApiKey) "Ocultar clave API" else "Mostrar clave API",
+                                        tint = CyberCyan
+                                    )
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_gemini_api_key_input"),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = CyberGreen,
+                                unfocusedBorderColor = CyberBorder,
+                                focusedTextColor = CyberTextPrimary,
+                                unfocusedTextColor = CyberTextPrimary,
+                                cursorColor = CyberGreen
+                            )
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { onSaveGeminiApiKey(apiKeyDraft) },
+                                enabled = apiKeyDraft.trim().isNotEmpty(),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("settings_save_gemini_api_key_button"),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = CyberGreen,
+                                    contentColor = CyberBackground,
+                                    disabledContainerColor = CyberSurfaceElevated,
+                                    disabledContentColor = CyberTextSecondary
+                                )
+                            ) {
+                                Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Guardar Clave", fontWeight = FontWeight.Bold)
+                            }
+                            if (hasSavedKey) {
+                                OutlinedButton(
+                                    onClick = {
+                                        apiKeyDraft = ""
+                                        onSaveGeminiApiKey("")
+                                    },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("settings_clear_gemini_api_key_button"),
+                                    border = BorderStroke(1.dp, CyberRed.copy(alpha = 0.7f))
+                                ) {
+                                    Icon(Icons.Filled.Delete, contentDescription = "Borrar clave API", tint = CyberRed, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Borrar", color = CyberRed)
+                                }
+                            }
                         }
                     }
                 }

@@ -240,7 +240,16 @@ data class PythonTemplate(
     val title: String,
     val levelLabel: String,
     val description: String,
-    val code: String
+    val code: String,
+    val fileName: String = "",
+    val isTermuxRecommended: Boolean = false
+)
+
+data class SavedPythonScript(
+    val id: String,
+    val title: String,
+    val code: String,
+    val updatedAtMs: Long
 )
 
 data class MentorMessage(

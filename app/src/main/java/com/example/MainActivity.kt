@@ -533,7 +533,13 @@ fun CyberLabApp(
                             onAskMentorHelp = { prompt ->
                                 viewModel.sendMentorMessage(prompt)
                                 navigateToTab(AppRoutes.MENTOR)
-                            }
+                            },
+                            onUpdatePythonAiPrompt = viewModel::updatePythonAiPrompt,
+                            onGeneratePythonWithAi = viewModel::generatePythonScriptWithGemini,
+                            onSaveCurrentPythonScript = viewModel::saveCurrentPythonScript,
+                            onLoadSavedPythonScript = viewModel::loadSavedPythonScript,
+                            onDeleteSavedPythonScript = viewModel::deleteSavedPythonScript,
+                            onOpenProfileSettings = { navController.navigate(AppRoutes.PROFILE_SETTINGS) }
                         )
                     }
 
@@ -825,7 +831,8 @@ fun CyberLabApp(
                             onRequestUnknownSourcesPermission = {
                                 unknownSourcesLauncher.launch(ApkInstallerHelper.createUnknownAppSourcesIntent(context))
                             },
-                            onResetUpdateLock = viewModel::resetUpdateLock
+                            onResetUpdateLock = viewModel::resetUpdateLock,
+                            onSaveGeminiApiKey = viewModel::saveUserGeminiApiKey
                         )
                     }
                 }

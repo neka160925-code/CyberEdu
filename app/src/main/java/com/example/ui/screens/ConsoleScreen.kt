@@ -104,8 +104,12 @@ import com.example.model.ActiveCtfMission
 import com.example.model.ActiveLessonLab
 import com.example.model.PracticeTarget
 import com.example.model.PythonTemplate
+import com.example.model.SavedPythonScript
 import com.example.ui.components.CommandAnatomyBreakdown
 import com.example.ui.components.FriendlyCommandHelpCard
+import com.example.ui.components.PythonAiGeneratorCard
+import com.example.ui.components.PythonSavedScriptsCard
+import com.example.ui.components.PythonTemplateSelectorCard
 import com.example.ui.components.RunInTermuxButton
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.rememberTermuxCommandLauncher
@@ -245,6 +249,12 @@ fun ConsoleScreen(
     onBackToCtfArena: () -> Unit = {},
     onDismissActiveCtf: () -> Unit = {},
     onAskMentorHelp: (String) -> Unit = {},
+    onUpdatePythonAiPrompt: (String) -> Unit = {},
+    onGeneratePythonWithAi: (String?) -> Unit = {},
+    onSaveCurrentPythonScript: (String) -> Unit = {},
+    onLoadSavedPythonScript: (SavedPythonScript) -> Unit = {},
+    onDeleteSavedPythonScript: (String) -> Unit = {},
+    onOpenProfileSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
@@ -455,6 +465,12 @@ fun ConsoleScreen(
                     onRunInTermux = launchInTermux,
                     onAskMentorReview = onAskMentorReviewPython,
                     onAskMentorHelp = onAskMentorHelp,
+                    onUpdateAiPrompt = onUpdatePythonAiPrompt,
+                    onGenerateWithAi = onGeneratePythonWithAi,
+                    onSaveCurrentScript = onSaveCurrentPythonScript,
+                    onLoadSavedScript = onLoadSavedPythonScript,
+                    onDeleteSavedScript = onDeleteSavedPythonScript,
+                    onOpenProfileSettings = onOpenProfileSettings,
                     modifier = Modifier.weight(1f)
                 )
                 ConsoleMode.GUIDE -> CheatSheetScreen(
@@ -1008,6 +1024,12 @@ private fun PythonRunnerPane(
     onRunInTermux: (String) -> Unit,
     onAskMentorReview: () -> Unit,
     onAskMentorHelp: (String) -> Unit,
+    onUpdateAiPrompt: (String) -> Unit,
+    onGenerateWithAi: (String?) -> Unit,
+    onSaveCurrentScript: (String) -> Unit,
+    onLoadSavedScript: (SavedPythonScript) -> Unit,
+    onDeleteSavedScript: (String) -> Unit,
+    onOpenProfileSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var codeFieldValue by remember { mutableStateOf(TextFieldValue(uiState.pythonCode)) }
@@ -1065,64 +1087,22 @@ private fun PythonRunnerPane(
             uiState.pythonTemplates.find { it.code.trim() == uiState.pythonCode.trim() }
         }
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            color = CyberSurface,
-            border = BorderStroke(1.dp, CyberBorder)
-        ) {
-            Column(modifier = Modifier.padding(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Plantillas Rápidas de Scripts (1 toque)",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = CyberGreen
-                    )
-                    StatusBadge(
-                        text = selectedTemplate?.levelLabel ?: "${uiState.pythonTemplates.size} scripts",
-                        accentColor = CyberCyan,
-                        containerColor = CyberCyanContainer
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    uiState.pythonTemplates.forEach { tpl ->
-                        val isSelected = selectedTemplate?.id == tpl.id
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { onSelectTemplate(tpl) },
-                            label = { Text(tpl.title, style = MaterialTheme.typography.labelSmall) },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("python_tpl_${tpl.id}"),
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = CyberSurfaceElevated,
-                                selectedContainerColor = CyberCyanContainer,
-                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                selectedLabelColor = CyberCyan
-                            )
-                        )
-                    }
-                }
-                if (selectedTemplate != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = selectedTemplate.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
+        PythonTemplateSelectorCard(
+            templates = uiState.pythonTemplates,
+            selectedTemplate = selectedTemplate,
+            onSelectTemplate = onSelectTemplate
+        )
+
+        PythonAiGeneratorCard(
+            prompt = uiState.pythonAiPrompt,
+            isGenerating = uiState.isGeneratingPythonScript,
+            statusMessage = uiState.pythonAiStatusMessage,
+            isError = uiState.pythonAiIsError,
+            hasApiKey = uiState.userGeminiApiKey.isNotBlank(),
+            onPromptChange = onUpdateAiPrompt,
+            onGenerate = onGenerateWithAi,
+            onOpenSettings = onOpenProfileSettings
+        )
 
         // Keyboard Accessory Bar right above Python Code Editor
         KeyboardAccessoryBar(
@@ -1144,7 +1124,7 @@ private fun PythonRunnerPane(
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
                 Text(
-                    text = "# script_etico.py (Python 3 offline · soporta hashlib y base64)",
+                    text = "# ${uiState.activePythonScriptTitle} (Skulpt offline · Termux python3)",
                     fontFamily = JetBrainsMonoFontFamily,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1206,7 +1186,7 @@ private fun PythonRunnerPane(
                     )
                 }
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Ejecutar Python")
+                Text("Ejecutar Skulpt")
             }
 
             OutlinedButton(
@@ -1249,7 +1229,7 @@ private fun PythonRunnerPane(
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
                 Text(
-                    text = if (uiState.pythonHasError) "Salida (Error detectado)" else "Salida de Consola Python",
+                    text = if (uiState.pythonHasError) "Salida (Error detectado)" else "Salida de Consola Python (Skulpt)",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (uiState.pythonHasError) CyberRed else CyberCyan
                 )
@@ -1263,6 +1243,14 @@ private fun PythonRunnerPane(
                 )
             }
         }
+
+        PythonSavedScriptsCard(
+            activeTitle = uiState.activePythonScriptTitle,
+            savedScripts = uiState.savedPythonScripts,
+            onSaveCurrentScript = onSaveCurrentScript,
+            onLoadScript = onLoadSavedScript,
+            onDeleteScript = onDeleteSavedScript
+        )
     }
 }
 

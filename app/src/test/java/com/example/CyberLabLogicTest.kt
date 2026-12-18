@@ -683,9 +683,14 @@ class CyberLabLogicTest {
         assertTrue(bashArg.startsWith("nmap -sV 192.168.1.1;"))
         assertTrue(bashArg.contains("read -p 'Presiona Enter para volver...'"))
 
-        val pythonCmd = com.example.data.TermuxBridge.buildPythonTermuxCommand("print('hola')")
-        assertTrue(pythonCmd.startsWith("python3 -c "))
-        assertTrue(pythonCmd.contains("print("))
+        val sampleScript = "print('hola cyberlab ñáéíóú')"
+        val pythonCmd = com.example.data.TermuxBridge.buildPythonTermuxCommand(sampleScript)
+        assertTrue(pythonCmd.contains("mkdir -p ~/cyberlab_scripts"))
+        assertTrue(pythonCmd.contains("base64 -d > ~/cyberlab_scripts/script_actual.py"))
+        assertTrue(pythonCmd.endsWith("python3 ~/cyberlab_scripts/script_actual.py"))
+
+        val encoded = com.example.data.TermuxBridge.encodeBase64Utf8(sampleScript)
+        assertEquals(sampleScript, com.example.data.TermuxBridge.decodeBase64Utf8(encoded))
 
         assertEquals(
             "com.termux.permission.RUN_COMMAND",
@@ -697,5 +702,46 @@ class CyberLabLogicTest {
         assertTrue(
             com.example.data.TermuxBridge.SETUP_EXTERNAL_APPS_COMMAND.contains("termux-reload-settings")
         )
+    }
+
+    @Test
+    fun pythonWorkshopCodecTemplatesAndGeminiParserWorkCorrectly() {
+        val allTemplates = CyberCourseRepository.getAllPythonWorkshopTemplates()
+        assertEquals(12, allTemplates.size)
+        assertEquals(5, allTemplates.count { it.isTermuxRecommended })
+        assertTrue(allTemplates.any { it.fileName == "analizador_logs_ssh.py" })
+        assertTrue(allTemplates.any { it.fileName == "monitor_integridad_sha256.py" })
+
+        val scripts = listOf(
+            com.example.model.SavedPythonScript(
+                id = "s1",
+                title = "auditor_ssl.py",
+                code = "# Comentario ético\nprint('ok|piped')\n",
+                updatedAtMs = 2000L
+            ),
+            com.example.model.SavedPythonScript(
+                id = "s2",
+                title = "logs_ssh.py",
+                code = "import re\nprint('listo')",
+                updatedAtMs = 1000L
+            )
+        )
+        val encoded = com.example.data.SavedPythonScriptCodec.encodeList(scripts)
+        val decoded = com.example.data.SavedPythonScriptCodec.decodeList(encoded)
+        assertEquals(2, decoded.size)
+        assertEquals("auditor_ssl.py", decoded[0].title)
+        assertEquals("# Comentario ético\nprint('ok|piped')\n", decoded[0].code)
+        assertEquals("logs_ssh.py", decoded[1].title)
+
+        val extracted = com.example.ai.GeminiScriptGenerator.extractPythonCodeFromMarkdown(
+            "Aquí tienes:\n```python\nprint('seguro')\n```\n"
+        )
+        assertEquals("print('seguro')", extracted)
+
+        val suggested = com.example.ai.GeminiScriptGenerator.suggestScriptFileName(
+            "Crea un script para auditar cabeceras HTTPS"
+        )
+        assertTrue(suggested.endsWith(".py"))
+        assertTrue(suggested.contains("auditar"))
     }
 }

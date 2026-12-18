@@ -271,4 +271,10 @@ print("Descifrado:", descifrado)
 """
         )
     )
+
+    fun getTermuxPythonTemplates(): List<PythonTemplate> =
+        PythonWorkshopTemplatesExtra.getAdditionalTemplates()
+
+    fun getAllPythonWorkshopTemplates(): List<PythonTemplate> =
+        getPythonTemplates() + getTermuxPythonTemplates()
 }
