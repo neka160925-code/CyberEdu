@@ -8,7 +8,8 @@ enum class ModuleCategory(val label: String) {
     PHISHING("Ingeniería Social"),
     WEB_SECURITY("Seguridad Web"),
     FORENSICS("Metadatos y Estego"),
-    BLUE_TEAM("Blue Team Python")
+    BLUE_TEAM("Blue Team Python"),
+    MOBILE_SECURITY("Seguridad Móvil · OWASP")
 }
 
 data class LessonQuizQuestion(
@@ -46,7 +47,8 @@ data class ActiveLessonLab(
     val targetTab: PracticeTarget,
     val objective: String,
     val validationRule: LabValidationRule,
-    val isValidated: Boolean = false
+    val isValidated: Boolean = false,
+    val expectedCommand: String = ""
 )
 
 enum class PracticeTarget {
@@ -272,6 +274,7 @@ data class CyberBadge(
 
 enum class CheatSheetCategory(val label: String) {
     LINUX_NET("Linux y Redes"),
+    TERMUX("Termux Android"),
     PYTHON("Python"),
     DEFENSE("Defensa Módem")
 }

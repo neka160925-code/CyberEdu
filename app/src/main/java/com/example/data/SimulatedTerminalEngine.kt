@@ -294,6 +294,34 @@ object SimulatedTerminalEngine {
                 }
             }
 
+            "pkg", "apt" -> {
+                val sub = args.firstOrNull()?.lowercase().orEmpty()
+                when (sub) {
+                    "update" -> TerminalCommandResult(
+                        "Termux Simulado: actualizando repositorios oficiales...\n" +
+                            "Hit:1 https://packages-cf.termux.dev/apt/termux-main stable InRelease\n" +
+                            "Todos los paquetes están al día."
+                    )
+                    "install" -> {
+                        val pkgName = args.firstOrNull { !it.startsWith("-") && it.lowercase() != "install" } ?: "nmap"
+                        TerminalCommandResult(
+                            "Termux Simulado: instalando '$pkgName'...\n" +
+                                "Descargando $pkgName... 100%\n" +
+                                "Listo: '$pkgName' disponible en tu entorno de práctica."
+                        )
+                    }
+                    else -> TerminalCommandResult(
+                        "Uso en Termux: pkg update -y  o  pkg install nmap -y",
+                        isError = true
+                    )
+                }
+            }
+
+            "termux-setup-storage" -> TerminalCommandResult(
+                "Termux Simulado: enlace ~/storage configurado correctamente (Downloads, Documents, Pictures).\n" +
+                    "Consejo ético: concede solo permisos necesarios para guardar tus reportes."
+            )
+
             else -> TerminalCommandResult(
                 output = "bash: $cmd: comando no encontrado. Escribe 'help' para ver los comandos del laboratorio.",
                 isError = true

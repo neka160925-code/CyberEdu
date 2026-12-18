@@ -96,11 +96,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.data.BeginnerAcademyRepository
+import com.example.data.CommandAnatomyEngine
+import com.example.data.FriendlyCommandDiagnostic
 import com.example.data.GuidedStepItem
 import com.example.model.ActiveCtfMission
 import com.example.model.ActiveLessonLab
 import com.example.model.PracticeTarget
 import com.example.model.PythonTemplate
+import com.example.ui.components.CommandAnatomyBreakdown
+import com.example.ui.components.FriendlyCommandHelpCard
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberAmberContainer
@@ -564,6 +568,16 @@ private fun ActiveLessonLabBanner(
                 style = MaterialTheme.typography.bodySmall,
                 color = if (activeLab.isValidated) CyberGreen else MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (!activeLab.isValidated &&
+                activeLab.targetTab == PracticeTarget.TERMINAL &&
+                activeLab.expectedCommand.isNotBlank()
+            ) {
+                Spacer(modifier = Modifier.height(8.dp))
+                CommandAnatomyBreakdown(
+                    command = activeLab.expectedCommand,
+                    headerLabel = "Anatomía del comando de esta misión"
+                )
+            }
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(
                 onClick = onBackToLesson,
@@ -686,6 +700,9 @@ private fun SimulatedTerminalPane(
     var commandFieldValue by remember { mutableStateOf(TextFieldValue("")) }
     val listState = rememberLazyListState()
     val guidedSteps = remember { BeginnerAcademyRepository.getTerminalGuidedSteps() }
+    var consecutiveFailures by remember { mutableIntStateOf(0) }
+    var lastProcessedEntryId by remember { mutableStateOf(uiState.terminalHistory.lastOrNull()?.id ?: -1L) }
+    var autoHelpDiagnostic by remember { mutableStateOf<FriendlyCommandDiagnostic?>(null) }
 
     val quickCommands = remember {
         listOf(
@@ -709,9 +726,30 @@ private fun SimulatedTerminalPane(
         }
     }
 
-    LaunchedEffect(uiState.terminalHistory.size) {
+    LaunchedEffect(uiState.terminalHistory.size, uiState.terminalHistory.lastOrNull()?.id) {
         if (uiState.terminalHistory.isNotEmpty()) {
             listState.animateScrollToItem(uiState.terminalHistory.lastIndex)
+            val latest = uiState.terminalHistory.last()
+            if (latest.id != lastProcessedEntryId) {
+                lastProcessedEntryId = latest.id
+                val activeTerminalLab = uiState.activeLessonLab?.takeIf {
+                    it.targetTab == PracticeTarget.TERMINAL && !it.isValidated
+                }
+                val failedActiveLab = activeTerminalLab != null && latest.command.lowercase() != "help"
+                if (latest.isError || failedActiveLab) {
+                    consecutiveFailures += 1
+                    if (consecutiveFailures >= 2) {
+                        autoHelpDiagnostic = CommandAnatomyEngine.diagnoseFailedCommand(
+                            enteredCommand = latest.command,
+                            expectedCommand = activeTerminalLab?.expectedCommand?.takeIf { it.isNotBlank() },
+                            terminalOutput = latest.output
+                        )
+                    }
+                } else {
+                    consecutiveFailures = 0
+                    autoHelpDiagnostic = null
+                }
+            }
         }
     }
 
@@ -740,6 +778,7 @@ private fun SimulatedTerminalPane(
             steps = guidedSteps,
             insertButtonLabel = "Insertar comando",
             tagPrefix = "terminal_guided",
+            showCommandAnatomy = true,
             onInsertSample = { sample ->
                 commandFieldValue = TextFieldValue(sample, TextRange(sample.length))
             },
@@ -821,6 +860,28 @@ private fun SimulatedTerminalPane(
         }
 
         Spacer(modifier = Modifier.height(8.dp))
+
+        // Automatic frustration-free helper after 2 consecutive command failures
+        AnimatedVisibility(visible = autoHelpDiagnostic != null) {
+            autoHelpDiagnostic?.let { diag ->
+                Column {
+                    FriendlyCommandHelpCard(
+                        diagnostic = diag,
+                        testTagPrefix = "terminal_auto_help",
+                        onAutocomplete = { suggested ->
+                            commandFieldValue = TextFieldValue(suggested, TextRange(suggested.length))
+                            consecutiveFailures = 0
+                            autoHelpDiagnostic = null
+                        },
+                        onDismiss = {
+                            consecutiveFailures = 0
+                            autoHelpDiagnostic = null
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
+        }
 
         // Keyboard Accessory Bar above Terminal input
         KeyboardAccessoryBar(
@@ -1169,6 +1230,7 @@ private fun ConsoleGuidedModePanel(
     steps: List<GuidedStepItem>,
     insertButtonLabel: String,
     tagPrefix: String,
+    showCommandAnatomy: Boolean = false,
     onInsertSample: (String) -> Unit,
     onAskMentor: () -> Unit
 ) {
@@ -1231,35 +1293,54 @@ private fun ConsoleGuidedModePanel(
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = CyberTextPrimary
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = step.commandOrCode,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = CyberGreen
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "Qué significa: ${step.anatomyExplanation}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "Cómo leer la salida: ${step.howToReadOutput}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = CyberCyan
-                                )
                                 Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedButton(
-                                    onClick = {
-                                        onInsertSample(step.commandOrCode)
-                                        expanded = false
-                                    },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("${tagPrefix}_insert_${step.stepNumber}")
-                                ) {
-                                    Text(insertButtonLabel, color = CyberGreen)
+                                if (showCommandAnatomy) {
+                                    CommandAnatomyBreakdown(
+                                        command = step.commandOrCode,
+                                        headerLabel = "Anatomía del comando",
+                                        insertButtonLabel = insertButtonLabel,
+                                        insertTestTag = "${tagPrefix}_insert_${step.stepNumber}",
+                                        onInsertCommand = { cmd ->
+                                            onInsertSample(cmd)
+                                            expanded = false
+                                        }
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = "Cómo leer la salida: ${step.howToReadOutput}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = CyberCyan
+                                    )
+                                } else {
+                                    Text(
+                                        text = step.commandOrCode,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CyberGreen
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "Qué significa: ${step.anatomyExplanation}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "Cómo leer la salida: ${step.howToReadOutput}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = CyberCyan
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    OutlinedButton(
+                                        onClick = {
+                                            onInsertSample(step.commandOrCode)
+                                            expanded = false
+                                        },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("${tagPrefix}_insert_${step.stepNumber}")
+                                    ) {
+                                        Text(insertButtonLabel, color = CyberGreen)
+                                    }
                                 }
                             }
                         }

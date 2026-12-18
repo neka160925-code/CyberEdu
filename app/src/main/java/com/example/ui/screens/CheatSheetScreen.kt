@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.example.model.CheatSheetCategory
 import com.example.model.CheatSheetItem
 import com.example.model.PracticeTarget
+import com.example.ui.components.CommandAnatomyBreakdown
 import com.example.ui.components.CyberCard
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.TerminalCodeBox
@@ -248,6 +249,14 @@ private fun CheatSheetCard(
             title = if (isPython) "sintaxis_python.py" else "comando_terminal",
             code = item.commandOrCode
         )
+
+        if (!isPython) {
+            Spacer(modifier = Modifier.height(8.dp))
+            CommandAnatomyBreakdown(
+                command = item.commandOrCode,
+                headerLabel = "Anatomía visual del comando"
+            )
+        }
 
         Spacer(modifier = Modifier.height(8.dp))
 

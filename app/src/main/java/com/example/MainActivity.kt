@@ -67,6 +67,7 @@ import com.example.data.GitHubUpdateChecker
 import com.example.model.PracticeTarget
 import com.example.ui.components.UpdateAvailableDialog
 import java.io.File
+import com.example.ui.screens.ApkAnalysisLabScreen
 import com.example.ui.screens.CheatSheetScreen
 import com.example.ui.screens.ConsoleScreen
 import com.example.ui.screens.CourseScreen
@@ -121,6 +122,7 @@ object AppRoutes {
     const val PROFILE_SETTINGS = "profile_settings"
     const val PYTHON_WORKSHOP = "python_workshop"
     const val RED_TEAM_OPS = "red_team_ops"
+    const val APK_ANALYSIS_LAB = "apk_analysis_lab"
 
     fun lessonDetail(lessonId: String) = "lesson/$lessonId"
 }
@@ -398,6 +400,12 @@ fun CyberLabApp(
                             onOpenGlossary = { navController.navigate(AppRoutes.GLOSSARY) },
                             onOpenDailyChallenge = { navController.navigate(AppRoutes.DAILY_CHALLENGE) },
                             onOpenPentestSandbox = { navController.navigate(AppRoutes.PENTEST_SANDBOX) },
+                            onOpenRealAuditLab = { navController.navigate(AppRoutes.REAL_AUDIT_LAB) },
+                            onOpenPythonWorkshop = { navController.navigate(AppRoutes.PYTHON_WORKSHOP) },
+                            onOpenCtfArena = { navController.navigate(AppRoutes.CTF_ARENA) },
+                            onOpenRedTeamOps = { navController.navigate(AppRoutes.RED_TEAM_OPS) },
+                            onOpenApkAnalysisLab = { navController.navigate(AppRoutes.APK_ANALYSIS_LAB) },
+                            onToggleFreeExploration = viewModel::setFreeExplorationMode,
                             onOpenProfileSettings = { navController.navigate(AppRoutes.PROFILE_SETTINGS) },
                             onDismissUpdateBanner = viewModel::dismissUpdateBanner
                         )
@@ -480,7 +488,9 @@ fun CyberLabApp(
                                 viewModel.sendMentorMessage(prompt)
                                 navigateToTab(AppRoutes.MENTOR)
                             },
-                            onResetLab = viewModel::resetRouterLab
+                            onResetLab = viewModel::resetRouterLab,
+                            onToggleFreeExploration = viewModel::setFreeExplorationMode,
+                            onOpenApkAnalysisLab = { navController.navigate(AppRoutes.APK_ANALYSIS_LAB) }
                         )
                     }
 
@@ -740,6 +750,28 @@ fun CyberLabApp(
                             onOpenRouterLab = {
                                 viewModel.selectLabSubTab(1)
                                 navigateToTab(AppRoutes.LAB)
+                            },
+                            onRefreshWifi = viewModel::refreshWifiInspector,
+                            onGrabBanner = viewModel::grabSinglePortBanner,
+                            onCalculateCidr = viewModel::calculateSwissSubnet,
+                            onSendWol = viewModel::sendWakeOnLan,
+                            onSendCustomHttpRequest = viewModel::sendCustomHttpRequest,
+                            onGenerateSwissPassword = viewModel::generateSwissPassword,
+                            onCheckPasswordPwned = viewModel::checkPasswordPwnedKAnonymity,
+                            onRunMobileAppsAudit = viewModel::runInstalledAppsPrivacyAudit,
+                            onOpenApkAnalysisLab = { navController.navigate(AppRoutes.APK_ANALYSIS_LAB) },
+                            onAskMentor = { prompt ->
+                                viewModel.sendMentorMessage(prompt)
+                                navigateToTab(AppRoutes.MENTOR)
+                            }
+                        )
+                    }
+
+                    composable(AppRoutes.APK_ANALYSIS_LAB) {
+                        ApkAnalysisLabScreen(
+                            onBack = { navController.popBackStack() },
+                            onCompleted = {
+                                viewModel.markSimulatorCompleted("apk_audit", "Laboratorio de Análisis de APK")
                             },
                             onAskMentor = { prompt ->
                                 viewModel.sendMentorMessage(prompt)

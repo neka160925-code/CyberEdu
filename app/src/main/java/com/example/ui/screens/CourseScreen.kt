@@ -82,11 +82,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.AppUpdateCheckState
+import com.example.data.CommandAnatomyEngine
+import com.example.data.NextRecommendedStep
+import com.example.data.ProgressiveLevelInfo
+import com.example.data.RecommendedDestination
 import com.example.model.CourseLesson
 import com.example.model.CourseModule
 import com.example.model.CyberBadge
 import com.example.model.ModuleCategory
 import com.example.ui.components.CyberCard
+import com.example.ui.components.FreeExplorationToggleBar
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberAmberContainer
@@ -115,6 +120,12 @@ fun CourseScreen(
     onOpenGlossary: () -> Unit,
     onOpenDailyChallenge: () -> Unit,
     onOpenPentestSandbox: () -> Unit,
+    onOpenRealAuditLab: () -> Unit,
+    onOpenPythonWorkshop: () -> Unit,
+    onOpenCtfArena: () -> Unit,
+    onOpenRedTeamOps: () -> Unit,
+    onOpenApkAnalysisLab: () -> Unit,
+    onToggleFreeExploration: (Boolean) -> Unit,
     onOpenProfileSettings: () -> Unit,
     onDismissUpdateBanner: () -> Unit,
     modifier: Modifier = Modifier
@@ -136,6 +147,42 @@ fun CourseScreen(
         mod.lessons.all { it.id in uiState.completedLessonIds }
     }
 
+    val nextStep = CommandAnatomyEngine.computeNextRecommendedStep(
+        modules = uiState.modules,
+        completedLessonIds = uiState.completedLessonIds,
+        levelZeroCompleted = uiState.levelZeroCompleted,
+        pentestSolvedCount = pentestSolved,
+        realServerSolvedCount = uiState.realAuditLab.solvedLocalServerIds.size,
+        homeAuditChecklistCount = uiState.homeAuditChecklistIds.size,
+        redTeamPythonLabsCount = uiState.redTeamPythonLabIds.size,
+        hasEarnedDiploma = uiState.hasEarnedDiploma
+    )
+
+    val progressiveLevels = CommandAnatomyEngine.computeProgressiveLevels(
+        freeExplorationMode = uiState.freeExplorationMode,
+        levelZeroCompleted = uiState.levelZeroCompleted,
+        completedLessonsCount = uiState.completedLessonsCount,
+        pentestSolvedCount = pentestSolved,
+        solvedCtfCount = uiState.solvedCtfIds.size,
+        level1Progress = uiState.level1Progress,
+        level2Progress = uiState.level2Progress,
+        level3Progress = uiState.level3Progress,
+        level4Progress = uiState.level4Progress
+    )
+
+    fun launchRecommendedStep(step: NextRecommendedStep) {
+        when (step.destination) {
+            RecommendedDestination.LEVEL_ZERO -> onOpenLevelZero()
+            RecommendedDestination.LESSON -> onOpenLesson(step.lessonId ?: nextLesson.id)
+            RecommendedDestination.PENTEST_SANDBOX -> onOpenPentestSandbox()
+            RecommendedDestination.REAL_AUDIT_LAB -> onOpenRealAuditLab()
+            RecommendedDestination.PYTHON_WORKSHOP -> onOpenPythonWorkshop()
+            RecommendedDestination.CTF_ARENA -> onOpenCtfArena()
+            RecommendedDestination.RED_TEAM_OPS -> onOpenRedTeamOps()
+            RecommendedDestination.FINAL_EXAM -> onOpenFinalExam()
+        }
+    }
+
     if (showAllBadgesModal) {
         AllBadgesModalDialog(
             badges = uiState.badges,
@@ -154,7 +201,7 @@ fun CourseScreen(
                 .widthIn(max = 760.dp)
                 .fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             // Optional GitHub release update banner
             val updateAvailable = uiState.updateCheckState as? AppUpdateCheckState.UpdateAvailable
@@ -168,149 +215,234 @@ fun CourseScreen(
                 }
             }
 
-            // 1. Simple Progress Header ("Tu ruta de aprendizaje")
+            // 1. Hero Card: "▶️ Continuar Mi Camino" + Progress Header
             item(key = "learning_path_header") {
                 LearningPathProgressHeader(
                     uiState = uiState,
-                    nextLessonTitle = nextLesson.title,
-                    onContinueClick = {
-                        if (!uiState.levelZeroCompleted && uiState.completedLessonsCount == 0) {
-                            onOpenLevelZero()
-                        } else {
-                            onOpenLesson(nextLesson.id)
-                        }
-                    },
+                    nextStep = nextStep,
+                    onContinueClick = { launchRecommendedStep(nextStep) },
                     onOpenProfileSettings = onOpenProfileSettings
                 )
             }
 
-            // 2. Sequential Guided Steps Timeline (Paso 1 -> Paso 2 -> Módulos -> Examen Final)
+            // 2. Discreet Progressive / Free Exploration Toggle
+            item(key = "free_exploration_toggle") {
+                FreeExplorationToggleBar(
+                    enabled = uiState.freeExplorationMode,
+                    onToggle = onToggleFreeExploration,
+                    testTag = "course_free_exploration_switch"
+                )
+            }
+
+            // 3. Sequential 4-Level Progressive Path (Niveles 1 a 4)
             item(key = "guided_steps_section") {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Ruta de Aprendizaje Paso a Paso",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = CyberTextPrimary
-                        )
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(
+                        text = "Ruta Progresiva en 4 Niveles",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = CyberTextPrimary
+                    )
 
-                    // Paso 1: Nivel 0 con Analogías
-                    TimelineStepRow(
-                        stepNumber = 1,
-                        isCompleted = uiState.levelZeroCompleted,
-                        isActive = !uiState.levelZeroCompleted,
-                        showBottomConnector = true
+                    // NIVEL 1: Fundamentos desde Cero (Siempre desbloqueado)
+                    val level1 = progressiveLevels[0]
+                    ProgressiveLevelSection(
+                        levelInfo = level1,
+                        accent = CyberCyan,
+                        accentContainer = CyberCyanContainer,
+                        onEnableFreeMode = { onToggleFreeExploration(true) }
                     ) {
-                        GuidedStepCard(
-                            stepTag = "PASO 1 · FUNDAMENTOS",
-                            title = "Empieza Aquí · Nivel 0 con Analogías",
-                            description = "Bases de redes y seguridad con ejemplos cotidianos.",
-                            statusText = if (uiState.levelZeroCompleted) "Completado ✓" else "Recomendado iniciar aquí",
-                            icon = Icons.Default.Lightbulb,
-                            accent = if (uiState.levelZeroCompleted) CyberGreen else CyberCyan,
-                            accentContainer = if (uiState.levelZeroCompleted) CyberGreenContainer else CyberCyanContainer,
-                            testTag = "open_level_zero_card",
-                            onClick = onOpenLevelZero
-                        )
-                    }
-
-                    // Paso 2: Hacking Ético y Pentesting
-                    val step2Done = pentestTotal > 0 && pentestSolved >= pentestTotal
-                    TimelineStepRow(
-                        stepNumber = 2,
-                        isCompleted = step2Done,
-                        isActive = uiState.levelZeroCompleted && !step2Done,
-                        showBottomConnector = true
-                    ) {
-                        GuidedStepCard(
-                            stepTag = "PASO 2 · METODOLOGÍA ÉTICA",
-                            title = "Hacking Ético y Pentesting",
-                            description = "Fases de auditoría en entornos seguros.",
-                            statusText = "$pentestSolved/$pentestTotal objetivos completados",
-                            icon = Icons.Default.GppGood,
-                            accent = CyberGreen,
-                            accentContainer = CyberGreenContainer,
-                            testTag = "open_pentest_sandbox_card",
-                            onClick = onOpenPentestSandbox
-                        )
-                    }
-
-                    // Paso 3: Encabezado de Módulos Teóricos Progresivos
-                    TimelineStepRow(
-                        stepNumber = 3,
-                        isCompleted = uiState.allModulesCompleted,
-                        isActive = uiState.levelZeroCompleted && !uiState.allModulesCompleted,
-                        showBottomConnector = false
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        TimelineStepRow(
+                            stepNumber = 1,
+                            isCompleted = uiState.levelZeroCompleted,
+                            isActive = !uiState.levelZeroCompleted,
+                            showBottomConnector = true
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "PASO 3 · MÓDULOS PROGRESIVOS",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = CyberCyan
-                                    )
-                                    Text(
-                                        text = "Plan de Estudios (${uiState.modules.size} Módulos)",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = CyberTextPrimary
-                                    )
-                                }
-                                StatusBadge(
-                                    text = "${uiState.completedLessonsCount}/${uiState.totalLessonsCount}",
-                                    accentColor = CyberCyan,
-                                    containerColor = CyberCyanContainer
-                                )
-                            }
+                            GuidedStepCard(
+                                stepTag = "PASO 1 · FUNDAMENTOS",
+                                title = "Empieza Aquí · Nivel 0 con Analogías",
+                                description = "Bases de redes y seguridad con ejemplos cotidianos.",
+                                statusText = if (uiState.levelZeroCompleted) "Completado ✓" else "Recomendado iniciar aquí",
+                                icon = Icons.Default.Lightbulb,
+                                accent = if (uiState.levelZeroCompleted) CyberGreen else CyberCyan,
+                                accentContainer = if (uiState.levelZeroCompleted) CyberGreenContainer else CyberCyanContainer,
+                                testTag = "open_level_zero_card",
+                                onClick = onOpenLevelZero
+                            )
+                        }
 
-                            uiState.modules.forEach { module ->
-                                val simAction: Pair<String, () -> Unit>? = when (module.category) {
-                                    ModuleCategory.PHISHING -> "Ir al Simulador Phishing" to onOpenPhishingSim
-                                    ModuleCategory.WEB_SECURITY -> "Ir al Lab SQLi y XSS" to onOpenWebSecSim
-                                    ModuleCategory.FORENSICS -> "Ir al Inspector EXIF" to onOpenMetadataSim
-                                    else -> null
-                                }
-                                ModuleAccordionCard(
-                                    module = module,
-                                    completedLessonIds = uiState.completedLessonIds,
-                                    validatedLabLessonIds = uiState.validatedLabLessonIds,
-                                    passedQuizLessonIds = uiState.passedQuizLessonIds,
-                                    initiallyExpanded = module.lessons.any { it.id == nextLesson.id },
-                                    simulatorButton = simAction,
-                                    onLessonClick = onOpenLesson
-                                )
-                            }
+                        uiState.modules.filter { it.number in 1..2 }.forEach { module ->
+                            ModuleAccordionCard(
+                                module = module,
+                                completedLessonIds = uiState.completedLessonIds,
+                                validatedLabLessonIds = uiState.validatedLabLessonIds,
+                                passedQuizLessonIds = uiState.passedQuizLessonIds,
+                                initiallyExpanded = module.lessons.any { it.id == nextLesson.id },
+                                simulatorButton = null,
+                                onLessonClick = onOpenLesson
+                            )
                         }
                     }
 
-                    // Paso 4: Examen Final y Diploma Digital
-                    val examAccent = if (uiState.hasEarnedDiploma || uiState.allModulesCompleted) CyberGreen else CyberAmber
-                    val examContainer = if (uiState.hasEarnedDiploma || uiState.allModulesCompleted) CyberGreenContainer else CyberAmberContainer
-                    TimelineStepRow(
-                        stepNumber = 4,
-                        isCompleted = uiState.hasEarnedDiploma,
-                        isActive = uiState.allModulesCompleted && !uiState.hasEarnedDiploma,
-                        showBottomConnector = false
+                    // NIVEL 2: Pentesting Web y Auditoría Real
+                    val level2 = progressiveLevels[1]
+                    ProgressiveLevelSection(
+                        levelInfo = level2,
+                        accent = CyberGreen,
+                        accentContainer = CyberGreenContainer,
+                        onEnableFreeMode = { onToggleFreeExploration(true) }
                     ) {
+                        val step2Done = pentestTotal > 0 && pentestSolved >= pentestTotal
+                        TimelineStepRow(
+                            stepNumber = 2,
+                            isCompleted = step2Done,
+                            isActive = uiState.levelZeroCompleted && !step2Done,
+                            showBottomConnector = false
+                        ) {
+                            GuidedStepCard(
+                                stepTag = "PASO 2 · METODOLOGÍA ÉTICA",
+                                title = "Hacking Ético y Pentesting",
+                                description = "Fases de auditoría en entornos seguros.",
+                                statusText = "$pentestSolved/$pentestTotal objetivos completados",
+                                icon = Icons.Default.GppGood,
+                                accent = CyberGreen,
+                                accentContainer = CyberGreenContainer,
+                                testTag = "open_pentest_sandbox_card",
+                                onClick = onOpenPentestSandbox
+                            )
+                        }
+
+                        GuidedStepCard(
+                            stepTag = "PRÁCTICA REAL · WI-FI Y BLANCO 8085",
+                            title = "Laboratorio Real y Auditor de Router",
+                            description = "Audita tu puerta de enlace Wi-Fi y practica contra 127.0.0.1:8085.",
+                            statusText = "${uiState.realAuditLab.solvedLocalServerIds.size}/4 retos · Checklist ${uiState.homeAuditChecklistIds.size}/5",
+                            icon = Icons.Default.Lan,
+                            accent = CyberCyan,
+                            accentContainer = CyberCyanContainer,
+                            testTag = "course_open_real_audit_card",
+                            onClick = onOpenRealAuditLab
+                        )
+
+                        uiState.modules.filter { it.number in 3..6 }.forEach { module ->
+                            val simAction: Pair<String, () -> Unit>? = when (module.category) {
+                                ModuleCategory.PHISHING -> "Ir al Simulador Phishing" to onOpenPhishingSim
+                                ModuleCategory.WEB_SECURITY -> "Ir al Lab SQLi y XSS" to onOpenWebSecSim
+                                else -> null
+                            }
+                            ModuleAccordionCard(
+                                module = module,
+                                completedLessonIds = uiState.completedLessonIds,
+                                validatedLabLessonIds = uiState.validatedLabLessonIds,
+                                passedQuizLessonIds = uiState.passedQuizLessonIds,
+                                initiallyExpanded = module.lessons.any { it.id == nextLesson.id },
+                                simulatorButton = simAction,
+                                onLessonClick = onOpenLesson
+                            )
+                        }
+                    }
+
+                    // NIVEL 3: Python Red Team y Forense
+                    val level3 = progressiveLevels[2]
+                    ProgressiveLevelSection(
+                        levelInfo = level3,
+                        accent = CyberAmber,
+                        accentContainer = CyberAmberContainer,
+                        onEnableFreeMode = { onToggleFreeExploration(true) }
+                    ) {
+                        GuidedStepCard(
+                            stepTag = "TALLER PYTHON · SKULPT OFFLINE",
+                            title = "Taller Python Red Team",
+                            description = "Programa scripts éticos de análisis, hashes y escaneo sin internet.",
+                            statusText = "${uiState.redTeamPythonLabIds.size}/4 talleres completados",
+                            icon = Icons.Default.Code,
+                            accent = CyberGreen,
+                            accentContainer = CyberGreenContainer,
+                            testTag = "course_open_python_workshop_card",
+                            onClick = onOpenPythonWorkshop
+                        )
+
+                        GuidedStepCard(
+                            stepTag = "ARENA CTF · CAPTURA LA BANDERA",
+                            title = "Misiones CTF con Pistas Guiadas",
+                            description = "Resuelve retos paso a paso y captura banderas FLAG{...}.",
+                            statusText = "${uiState.solvedCtfIds.size}/${uiState.ctfChallenges.size} banderas capturadas",
+                            icon = Icons.Default.Terminal,
+                            accent = CyberAmber,
+                            accentContainer = CyberAmberContainer,
+                            testTag = "course_open_ctf_arena_card",
+                            onClick = onOpenCtfArena
+                        )
+
+                        uiState.modules.filter { it.number in 7..8 }.forEach { module ->
+                            val simAction: Pair<String, () -> Unit>? = when (module.category) {
+                                ModuleCategory.FORENSICS -> "Ir al Inspector EXIF" to onOpenMetadataSim
+                                else -> null
+                            }
+                            ModuleAccordionCard(
+                                module = module,
+                                completedLessonIds = uiState.completedLessonIds,
+                                validatedLabLessonIds = uiState.validatedLabLessonIds,
+                                passedQuizLessonIds = uiState.passedQuizLessonIds,
+                                initiallyExpanded = module.lessons.any { it.id == nextLesson.id },
+                                simulatorButton = simAction,
+                                onLessonClick = onOpenLesson
+                            )
+                        }
+                    }
+
+                    // NIVEL 4: Seguridad Móvil OWASP, Operaciones Red Team y Certificación
+                    val level4 = progressiveLevels[3]
+                    ProgressiveLevelSection(
+                        levelInfo = level4,
+                        accent = CyberGreen,
+                        accentContainer = CyberGreenContainer,
+                        onEnableFreeMode = { onToggleFreeExploration(true) }
+                    ) {
+                        uiState.modules.filter { it.number >= 9 }.forEach { module ->
+                            ModuleAccordionCard(
+                                module = module,
+                                completedLessonIds = uiState.completedLessonIds,
+                                validatedLabLessonIds = uiState.validatedLabLessonIds,
+                                passedQuizLessonIds = uiState.passedQuizLessonIds,
+                                initiallyExpanded = module.lessons.any { it.id == nextLesson.id },
+                                simulatorButton = "Ir al Lab de Análisis de APK" to onOpenApkAnalysisLab,
+                                onLessonClick = onOpenLesson
+                            )
+                        }
+
+                        GuidedStepCard(
+                            stepTag = "LAB MÓVIL · OWASP MOBILE",
+                            title = "Laboratorio Simulado de Análisis de APK",
+                            description = "Inspecciona AndroidManifest.xml y código vulnerable para detectar fugas.",
+                            statusText = if ("sim:apk_audit" in uiState.awardedXpKeys) "Completado ✓ (+60 XP)" else "3 retos con parches seguros",
+                            icon = Icons.Default.Shield,
+                            accent = CyberAmber,
+                            accentContainer = CyberAmberContainer,
+                            testTag = "course_open_apk_lab_card",
+                            onClick = onOpenApkAnalysisLab
+                        )
+
+                        GuidedStepCard(
+                            stepTag = "OPERADOR RED TEAM · AVANZADO",
+                            title = "Operaciones Red Team (AD · C2 · MITRE)",
+                            description = "Rutas Active Directory, sigilo C2 y matriz MITRE ATT&CK.",
+                            statusText = "AD ${uiState.adSolvedStepIds.size}/4 · MITRE ${uiState.mitreCompletedIds.size}/7",
+                            icon = Icons.Default.Security,
+                            accent = CyberCyan,
+                            accentContainer = CyberCyanContainer,
+                            testTag = "course_open_red_team_ops_card",
+                            onClick = onOpenRedTeamOps
+                        )
+
+                        val examAccent = if (uiState.hasEarnedDiploma || uiState.allModulesCompleted) CyberGreen else CyberAmber
+                        val examContainer = if (uiState.hasEarnedDiploma || uiState.allModulesCompleted) CyberGreenContainer else CyberAmberContainer
                         val examSubtitle = when {
                             uiState.hasEarnedDiploma -> "Diploma emitido · Folio ${uiState.certificateFolio} (${uiState.certificateScore}%)"
                             uiState.allModulesCompleted -> "¡Desbloqueado! Aprueba con ≥80% para generar tu diploma"
-                            else -> "$completedModulesCount/${uiState.modules.size} módulos completados para desbloquear"
+                            else -> "$completedModulesCount/${uiState.modules.size} módulos completados para certificar"
                         }
                         GuidedStepCard(
-                            stepTag = "PASO 4 · CERTIFICACIÓN",
+                            stepTag = "CERTIFICACIÓN · DIPLOMA DIGITAL",
                             title = "Examen Final y Diploma Digital",
                             description = "Evalúa lo aprendido y obtén tu diploma digital.",
                             statusText = examSubtitle,
@@ -326,7 +458,7 @@ fun CourseScreen(
                 }
             }
 
-            // 3. Medallas de Logro (Sin textos cortados + Modal "Ver todas")
+            // 4. Medallas de Logro (Sin textos cortados + Modal "Ver todas")
             item(key = "badges_section") {
                 BadgesProgressSection(
                     badges = uiState.badges,
@@ -334,7 +466,7 @@ fun CourseScreen(
                 )
             }
 
-            // 4. Sección de Repaso (Glosario Rápido y Reto Diario SOC compactos al final)
+            // 5. Sección de Repaso (Glosario Rápido y Reto Diario SOC compactos al final)
             item(key = "review_section") {
                 ReviewToolsSection(
                     analystTierTitle = uiState.analystRankProgress.currentTier.title,
@@ -409,7 +541,7 @@ private fun UpdateNotificationBanner(
 @Composable
 private fun LearningPathProgressHeader(
     uiState: CyberLabUiState,
-    nextLessonTitle: String,
+    nextStep: NextRecommendedStep,
     onContinueClick: () -> Unit,
     onOpenProfileSettings: () -> Unit
 ) {
@@ -428,7 +560,7 @@ private fun LearningPathProgressHeader(
     }
 
     CyberCard(
-        borderColor = CyberGreen.copy(alpha = 0.45f),
+        borderColor = CyberGreen.copy(alpha = 0.55f),
         containerColor = CyberSurface
     ) {
         Row(
@@ -437,7 +569,7 @@ private fun LearningPathProgressHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Tu ruta de aprendizaje",
+                text = "▶ Continuar Mi Camino",
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                 color = CyberTextPrimary,
                 modifier = Modifier.weight(1f)
@@ -471,28 +603,65 @@ private fun LearningPathProgressHeader(
                 accentColor = CyberAmber,
                 containerColor = CyberAmberContainer
             )
+            StatusBadge(
+                text = "$completedSteps/$totalSteps ($percentText)",
+                accentColor = CyberCyan,
+                containerColor = CyberCyanContainer
+            )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        Row(
+        // Highlighted exact next step card
+        Surface(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            shape = RoundedCornerShape(12.dp),
+            color = CyberSurfaceElevated,
+            border = BorderStroke(1.dp, CyberGreen.copy(alpha = 0.45f))
         ) {
-            Text(
-                text = "Progreso del curso ($completedSteps/$totalSteps completados)",
-                style = MaterialTheme.typography.bodySmall,
-                color = CyberTextSecondary
-            )
-            Text(
-                text = percentText,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = CyberGreen
-            )
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = nextStep.badge,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = CyberCyan
+                )
+                Text(
+                    text = nextStep.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = CyberTextPrimary
+                )
+                Text(
+                    text = nextStep.reason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CyberTextSecondary
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(
+                    onClick = onContinueClick,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .height(48.dp)
+                        .testTag("continue_lesson_button"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = CyberGreen,
+                        contentColor = CyberBackground
+                    )
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = nextStep.ctaLabel,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                    )
+                }
+            }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         LinearProgressIndicator(
             progress = { overallProgress },
@@ -503,46 +672,109 @@ private fun LearningPathProgressHeader(
             color = CyberGreen,
             trackColor = CyberBorder
         )
+    }
+}
 
-        Spacer(modifier = Modifier.height(16.dp))
+@Composable
+private fun ProgressiveLevelSection(
+    levelInfo: ProgressiveLevelInfo,
+    accent: Color,
+    accentContainer: Color,
+    onEnableFreeMode: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val pct = (levelInfo.progress * 100f).roundToInt()
 
-        Button(
-            onClick = onContinueClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .height(48.dp)
-                .testTag("continue_lesson_button"),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = CyberGreen,
-                contentColor = CyberBackground
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Level section header
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            color = if (levelInfo.isUnlocked) CyberSurface else CyberSurfaceElevated.copy(alpha = 0.65f),
+            border = BorderStroke(
+                1.dp,
+                if (levelInfo.isUnlocked) accent.copy(alpha = 0.55f) else CyberBorder
             )
         ) {
-            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = if (!uiState.levelZeroCompleted && uiState.completedLessonsCount == 0) {
-                    "Empezar Paso 1 · Nivel 0"
-                } else {
-                    "Continuar lección"
-                },
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-            )
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    StatusBadge(
+                        text = "${levelInfo.shortTitle} · $pct%",
+                        accentColor = if (levelInfo.isUnlocked) accent else CyberTextSecondary,
+                        containerColor = if (levelInfo.isUnlocked) accentContainer else CyberSurface
+                    )
+                    if (!levelInfo.isUnlocked) {
+                        StatusBadge(
+                            text = "Progresivo",
+                            accentColor = CyberAmber,
+                            containerColor = CyberAmberContainer
+                        )
+                    }
+                }
+                Text(
+                    text = levelInfo.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = if (levelInfo.isUnlocked) CyberTextPrimary else CyberTextSecondary
+                )
+                Text(
+                    text = levelInfo.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CyberTextSecondary
+                )
+                LinearProgressIndicator(
+                    progress = { levelInfo.progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp)),
+                    color = if (levelInfo.isUnlocked) accent else CyberBorder,
+                    trackColor = CyberBorder.copy(alpha = 0.6f)
+                )
+
+                if (!levelInfo.isUnlocked) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = "Nivel bloqueado progresivamente",
+                            tint = CyberAmber,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = levelInfo.unlockHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CyberAmber,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onEnableFreeMode,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("unlock_level_${levelInfo.level}_free_button"),
+                        border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.6f))
+                    ) {
+                        Text("Desbloquear vista libre ahora", color = CyberCyan)
+                    }
+                }
+            }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = if (!uiState.levelZeroCompleted && uiState.completedLessonsCount == 0) {
-                "Comienza con analogías simples antes de pasar a los módulos."
-            } else {
-                "Siguiente clase: $nextLessonTitle"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = CyberTextSecondary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        if (levelInfo.isUnlocked) {
+            content()
+        }
     }
 }
 
@@ -1188,4 +1420,5 @@ private fun moduleIcon(category: ModuleCategory): ImageVector = when (category) 
     ModuleCategory.WEB_SECURITY -> Icons.Default.BugReport
     ModuleCategory.FORENSICS -> Icons.Default.ImageSearch
     ModuleCategory.BLUE_TEAM -> Icons.Default.Terminal
+    ModuleCategory.MOBILE_SECURITY -> Icons.Default.Shield
 }

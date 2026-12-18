@@ -11,31 +11,41 @@ import com.example.data.AndroidSecurityCheckItem
 import com.example.data.ApkDownloadState
 import com.example.data.AppUpdateCheckState
 import com.example.data.CtfRepository
+import com.example.data.CustomHttpRequestSpec
+import com.example.data.CustomHttpResponseResult
 import com.example.data.CyberAdvancedModules
 import com.example.data.CyberCourseRepository
 import com.example.data.CyberForensicRepository
 import com.example.data.CyberPreferencesRepository
+import com.example.data.CyberToolsEngine
 import com.example.data.DailyChallengeRepository
 import com.example.data.DnsLookupBundle
+import com.example.data.FieldSwissKnifeEngine
 import com.example.data.FinalExamQuestion
 import com.example.data.FindingSeverity
 import com.example.data.ForensicCase
 import com.example.data.GitHubUpdateChecker
+import com.example.data.InstalledAppsAuditReport
 import com.example.data.LanHostResult
 import com.example.data.LocalHttpResponse
 import com.example.data.LocalNetworkInfo
 import com.example.data.LocalVulnerableHttpServer
+import com.example.data.MobileAuditEngine
 import com.example.data.PacketInspectorRepository
 import com.example.data.PentestCryptoAudit
 import com.example.data.PentestSandboxRepository
 import com.example.data.PentestTargetMachine
 import com.example.data.PersistedCyberState
+import com.example.data.PwnedPasswordCheckResult
 import com.example.data.RealNetworkAuditEngine
 import com.example.data.RouterGatewayAuditResult
 import com.example.data.SimulatedPacket
 import com.example.data.SimulatedTerminalEngine
+import com.example.data.SubnetCalculationResult
 import com.example.data.TcpPortScanResult
+import com.example.data.WakeOnLanResult
 import com.example.data.WebSecurityAuditResult
+import com.example.data.WifiLiveDetails
 import com.example.model.ActiveCtfMission
 import com.example.model.ActiveLessonLab
 import com.example.model.AiChallenge
@@ -117,6 +127,24 @@ object LabValidationEvaluator {
     }
 }
 
+data class FieldSwissKnifeState(
+    val wifiDetails: WifiLiveDetails? = null,
+    val cidrResult: SubnetCalculationResult? = CyberToolsEngine.calculateSubnet("192.168.1.0/24").getOrNull(),
+    val cidrError: String? = null,
+    val isSendingWol: Boolean = false,
+    val wolResult: WakeOnLanResult? = null,
+    val wolError: String? = null,
+    val isSendingHttpRequest: Boolean = false,
+    val httpResponse: CustomHttpResponseResult? = null,
+    val httpError: String? = null,
+    val generatedPassword: String = CyberToolsEngine.generateSecurePassword(18, true, true, true),
+    val isCheckingPwned: Boolean = false,
+    val pwnedResult: PwnedPasswordCheckResult? = null,
+    val pwnedError: String? = null,
+    val isGrabbingBanner: Boolean = false,
+    val directBannerOutput: String? = null
+)
+
 data class RealAuditLabState(
     val detectedNetwork: LocalNetworkInfo? = null,
     val isLanScanning: Boolean = false,
@@ -146,7 +174,11 @@ data class RealAuditLabState(
     val localServerLastResponse: LocalHttpResponse? = null,
     val solvedLocalServerIds: Set<String> = emptySet(),
     val isBruteAuditing: Boolean = false,
-    val localServerError: String? = null
+    val localServerError: String? = null,
+    val swissKnife: FieldSwissKnifeState = FieldSwissKnifeState(),
+    val isScanningInstalledApps: Boolean = false,
+    val installedAppsAuditReport: InstalledAppsAuditReport? = null,
+    val installedAppsAuditError: String? = null
 )
 
 data class CyberLabUiState(
@@ -216,6 +248,7 @@ data class CyberLabUiState(
     val mitreCompletedIds: Set<String> = emptySet(),
     val socNoiseLevel: Int = 0,
     val selectedRoadmapLevel: Int = 1,
+    val freeExplorationMode: Boolean = false,
     val selectedLabSubTab: Int = 0,
     val realAuditLab: RealAuditLabState = RealAuditLabState(),
     val updateCheckState: AppUpdateCheckState = AppUpdateCheckState.Idle,
@@ -331,6 +364,8 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
     private var activeDnsJob: Job? = null
     private var activeRouterAuditJob: Job? = null
     private var activeLocalServerClientJob: Job? = null
+    private var activeHttpTesterJob: Job? = null
+    private var activePwnedJob: Job? = null
     private var activeApkDownloadJob: Job? = null
     private var localHttpServer: LocalVulnerableHttpServer? = null
     private var terminalSeq = 2L
@@ -403,6 +438,7 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                 mitreCompletedIds = saved.mitreCompletedIds,
                 socNoiseLevel = saved.socNoiseLevel,
                 selectedRoadmapLevel = saved.selectedRoadmapLevel,
+                freeExplorationMode = saved.freeExplorationMode,
                 persistedUpdateTag = saved.updateTrackingTag,
                 persistedUpdateDownloadId = saved.updateDownloadId
             )
@@ -470,7 +506,8 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
             targetTab = practice.targetTab,
             objective = practice.objective,
             validationRule = practice.validationRule,
-            isValidated = alreadyValidated
+            isValidated = alreadyValidated,
+            expectedCommand = practice.payload
         )
         when (practice.targetTab) {
             PracticeTarget.TERMINAL -> {
@@ -502,6 +539,53 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
 
     fun clearActiveLessonLab() {
         _uiState.update { it.copy(activeLessonLab = null) }
+    }
+
+    fun setFreeExplorationMode(enabled: Boolean) {
+        _uiState.update { it.copy(freeExplorationMode = enabled) }
+        viewModelScope.launch {
+            prefsRepo.setFreeExplorationMode(enabled)
+        }
+    }
+
+    fun runInstalledAppsPrivacyAudit() {
+        if (_uiState.value.realAuditLab.isScanningInstalledApps) return
+        _uiState.update { current ->
+            current.copy(
+                realAuditLab = current.realAuditLab.copy(
+                    isScanningInstalledApps = true,
+                    installedAppsAuditError = null
+                )
+            )
+        }
+        viewModelScope.launch {
+            runCatching {
+                MobileAuditEngine.scanInstalledApps(getApplication())
+            }.onSuccess { report ->
+                _uiState.update { current ->
+                    current.copy(
+                        realAuditLab = current.realAuditLab.copy(
+                            isScanningInstalledApps = false,
+                            installedAppsAuditReport = report,
+                            installedAppsAuditError = null
+                        )
+                    )
+                }
+                val awarded = prefsRepo.awardXpOnce("mobile_apps_audit", 40)
+                if (awarded) {
+                    showXpNotice("+40 XP · Auditoría de Permisos Android completada")
+                }
+            }.onFailure { err ->
+                _uiState.update { current ->
+                    current.copy(
+                        realAuditLab = current.realAuditLab.copy(
+                            isScanningInstalledApps = false,
+                            installedAppsAuditError = "No se pudo completar la auditoría de apps: ${err.localizedMessage ?: "error inesperado"}"
+                        )
+                    )
+                }
+            }
+        }
     }
 
     // --- CTF Missions Actions ---
@@ -684,12 +768,19 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
     fun refreshLocalNetworkInfo() {
         val detected = RealNetworkAuditEngine.detectLocalNetwork(getApplication())
         val gateway = RealNetworkAuditEngine.detectGatewayIp(getApplication())
+        val wifiDetails = FieldSwissKnifeEngine.inspectCurrentWifi(getApplication())
         _uiState.update { current ->
             val defaultTarget = current.realAuditLab.selectedPortTargetIp.ifBlank {
                 gateway ?: detected?.let { "${it.subnetPrefix}.1" } ?: ""
             }
             val resolvedGateway = current.realAuditLab.detectedGatewayIp.ifBlank {
                 gateway ?: detected?.let { "${it.subnetPrefix}.1" } ?: "192.168.1.1"
+            }
+            val updatedCidr = if (wifiDetails.subnetCidr != "N/D") {
+                CyberToolsEngine.calculateSubnet(wifiDetails.subnetCidr).getOrNull()
+                    ?: current.realAuditLab.swissKnife.cidrResult
+            } else {
+                current.realAuditLab.swissKnife.cidrResult
             }
             current.copy(
                 realAuditLab = current.realAuditLab.copy(
@@ -698,9 +789,222 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                     selectedPortTargetIp = defaultTarget,
                     lanError = if (detected == null) {
                         "No se detectó una interfaz Wi-Fi/LAN IPv4 activa. Conéctate a tu Wi-Fi local y vuelve a intentar."
-                    } else null
+                    } else null,
+                    swissKnife = current.realAuditLab.swissKnife.copy(
+                        wifiDetails = wifiDetails,
+                        cidrResult = updatedCidr
+                    )
                 )
             )
+        }
+    }
+
+    fun refreshWifiInspector() {
+        val wifiDetails = FieldSwissKnifeEngine.inspectCurrentWifi(getApplication())
+        _uiState.update { current ->
+            current.copy(
+                realAuditLab = current.realAuditLab.copy(
+                    swissKnife = current.realAuditLab.swissKnife.copy(wifiDetails = wifiDetails)
+                )
+            )
+        }
+    }
+
+    fun calculateSwissSubnet(cidrInput: String) {
+        val res = CyberToolsEngine.calculateSubnet(cidrInput)
+        _uiState.update { current ->
+            current.copy(
+                realAuditLab = current.realAuditLab.copy(
+                    swissKnife = current.realAuditLab.swissKnife.copy(
+                        cidrResult = res.getOrNull() ?: current.realAuditLab.swissKnife.cidrResult,
+                        cidrError = res.exceptionOrNull()?.localizedMessage
+                    )
+                )
+            )
+        }
+    }
+
+    fun sendWakeOnLan(macAddress: String, broadcastIp: String) {
+        _uiState.update { current ->
+            current.copy(
+                realAuditLab = current.realAuditLab.copy(
+                    swissKnife = current.realAuditLab.swissKnife.copy(
+                        isSendingWol = true,
+                        wolError = null
+                    )
+                )
+            )
+        }
+        viewModelScope.launch {
+            FieldSwissKnifeEngine.sendWakeOnLanPacket(macAddress, broadcastIp).onSuccess { res ->
+                _uiState.update { current ->
+                    current.copy(
+                        realAuditLab = current.realAuditLab.copy(
+                            swissKnife = current.realAuditLab.swissKnife.copy(
+                                isSendingWol = false,
+                                wolResult = res,
+                                wolError = null
+                            )
+                        )
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update { current ->
+                    current.copy(
+                        realAuditLab = current.realAuditLab.copy(
+                            swissKnife = current.realAuditLab.swissKnife.copy(
+                                isSendingWol = false,
+                                wolError = err.localizedMessage ?: "No se pudo enviar el Paquete Mágico UDP."
+                            )
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun sendCustomHttpRequest(spec: CustomHttpRequestSpec) {
+        activeHttpTesterJob?.cancel()
+        _uiState.update { current ->
+            current.copy(
+                realAuditLab = current.realAuditLab.copy(
+                    swissKnife = current.realAuditLab.swissKnife.copy(
+                        isSendingHttpRequest = true,
+                        httpError = null
+                    )
+                )
+            )
+        }
+        activeHttpTesterJob = viewModelScope.launch {
+            FieldSwissKnifeEngine.executeHttpApiRequest(spec).onSuccess { res ->
+                _uiState.update { current ->
+                    current.copy(
+                        realAuditLab = current.realAuditLab.copy(
+                            swissKnife = current.realAuditLab.swissKnife.copy(
+                                isSendingHttpRequest = false,
+                                httpResponse = res,
+                                httpError = null
+                            )
+                        )
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update { current ->
+                    current.copy(
+                        realAuditLab = current.realAuditLab.copy(
+                            swissKnife = current.realAuditLab.swissKnife.copy(
+                                isSendingHttpRequest = false,
+                                httpError = err.localizedMessage ?: "No se pudo completar la petición HTTP."
+                            )
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun generateSwissPassword(length: Int, includeSymbols: Boolean): String {
+        val pwd = CyberToolsEngine.generateSecurePassword(
+            length = length,
+            includeUppercase = true,
+            includeDigits = true,
+            includeSymbols = includeSymbols
+        )
+        _uiState.update { current ->
+            current.copy(
+                realAuditLab = current.realAuditLab.copy(
+                    swissKnife = current.realAuditLab.swissKnife.copy(
+                        generatedPassword = pwd,
+                        pwnedResult = null,
+                        pwnedError = null
+                    )
+                )
+            )
+        }
+        return pwd
+    }
+
+    fun checkPasswordPwnedKAnonymity(password: String) {
+        activePwnedJob?.cancel()
+        _uiState.update { current ->
+            current.copy(
+                realAuditLab = current.realAuditLab.copy(
+                    swissKnife = current.realAuditLab.swissKnife.copy(
+                        isCheckingPwned = true,
+                        pwnedError = null
+                    )
+                )
+            )
+        }
+        activePwnedJob = viewModelScope.launch {
+            FieldSwissKnifeEngine.checkPasswordPwnedKAnonymity(password).onSuccess { res ->
+                _uiState.update { current ->
+                    current.copy(
+                        realAuditLab = current.realAuditLab.copy(
+                            swissKnife = current.realAuditLab.swissKnife.copy(
+                                isCheckingPwned = false,
+                                pwnedResult = res,
+                                pwnedError = null
+                            )
+                        )
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update { current ->
+                    current.copy(
+                        realAuditLab = current.realAuditLab.copy(
+                            swissKnife = current.realAuditLab.swissKnife.copy(
+                                isCheckingPwned = false,
+                                pwnedError = err.localizedMessage ?: "No se pudo consultar Pwned Passwords."
+                            )
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun grabSinglePortBanner(targetIp: String, port: Int) {
+        val cleanIp = targetIp.trim()
+        if (!RealNetworkAuditEngine.isValidIpv4(cleanIp)) {
+            _uiState.update { current ->
+                current.copy(
+                    realAuditLab = current.realAuditLab.copy(
+                        swissKnife = current.realAuditLab.swissKnife.copy(
+                            directBannerOutput = "Error: Introduce una IPv4 válida (ej. 127.0.0.1 o 192.168.1.1)."
+                        )
+                    )
+                )
+            }
+            return
+        }
+        _uiState.update { current ->
+            current.copy(
+                realAuditLab = current.realAuditLab.copy(
+                    swissKnife = current.realAuditLab.swissKnife.copy(
+                        isGrabbingBanner = true,
+                        directBannerOutput = null
+                    )
+                )
+            )
+        }
+        viewModelScope.launch {
+            val banner = RealNetworkAuditEngine.grabServiceBanner(cleanIp, port)
+            val msg = if (banner != null) {
+                "TCP/$port ($cleanIp): $banner"
+            } else {
+                "TCP/$port ($cleanIp): Puerto cerrado, timeout o servicio sin banner inicial."
+            }
+            _uiState.update { current ->
+                current.copy(
+                    realAuditLab = current.realAuditLab.copy(
+                        swissKnife = current.realAuditLab.swissKnife.copy(
+                            isGrabbingBanner = false,
+                            directBannerOutput = msg
+                        )
+                    )
+                )
+            }
         }
     }
 

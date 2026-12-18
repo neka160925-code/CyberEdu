@@ -1,5 +1,6 @@
 package com.example.data
 
+import com.example.data.curriculum.BootcampModule9Mobile
 import com.example.data.curriculum.BootcampModules1To2
 import com.example.data.curriculum.BootcampModules3To4
 import com.example.data.curriculum.BootcampModules5To6
@@ -88,7 +89,8 @@ object CyberCourseRepository {
         BootcampModules1To2.getModules() +
             BootcampModules3To4.getModules() +
             BootcampModules5To6.getModules() +
-            BootcampModules7To8.getModules()
+            BootcampModules7To8.getModules() +
+            listOf(BootcampModule9Mobile.getModule())
 
     fun getPythonTemplates(): List<PythonTemplate> = listOf(
         PythonTemplate(

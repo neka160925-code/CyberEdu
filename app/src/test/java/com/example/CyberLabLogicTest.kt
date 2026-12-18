@@ -66,20 +66,25 @@ class CyberLabLogicTest {
     }
 
     @Test
-    fun curriculumIncludesEightBootcampModulesFortyLessonsWithFiveQuizQuestions() {
+    fun curriculumIncludesNineModulesFortyFourLessonsWithValidQuizzes() {
         val modules = CyberCourseRepository.getModules()
-        assertEquals(8, modules.size)
+        assertEquals(9, modules.size)
         val allLessons = modules.flatMap { it.lessons }
-        assertEquals(40, allLessons.size)
+        assertEquals(44, allLessons.size)
 
         modules.forEach { module ->
-            assertEquals("Módulo ${module.id} debe tener 5 clases", 5, module.lessons.size)
+            val expectedLessons = if (module.number == 9) 4 else 5
+            assertEquals("Módulo ${module.id} debe tener $expectedLessons clases", expectedLessons, module.lessons.size)
             module.lessons.forEach { lesson ->
                 assertTrue("Diagrama vacío en ${lesson.id}", lesson.diagram.isNotBlank())
                 assertTrue("Desglose vacío en ${lesson.id}", lesson.lineByLineBreakdown.isNotEmpty())
                 assertTrue("Defensa vacía en ${lesson.id}", lesson.caseStudy.defenseSteps.isNotEmpty())
                 assertTrue("Objetivo lab vacío en ${lesson.id}", lesson.practice.objective.isNotBlank())
-                assertEquals("Deben existir 5 preguntas en ${lesson.id}", 5, lesson.quizzes.size)
+                if (module.number <= 8) {
+                    assertEquals("Deben existir 5 preguntas en ${lesson.id}", 5, lesson.quizzes.size)
+                } else {
+                    assertTrue("Debe existir al menos 1 pregunta en ${lesson.id}", lesson.quizzes.isNotEmpty())
+                }
                 lesson.quizzes.forEachIndexed { qIdx, q ->
                     assertTrue(
                         "Faltan opciones en ${lesson.id} Q${qIdx + 1}",
@@ -491,5 +496,184 @@ class CyberLabLogicTest {
         assertEquals(3, RedTeamOpsRepository.getLinuxPersistenceCases().size)
         assertEquals(3, RedTeamOpsRepository.getWafEducationalCases().size)
         assertEquals(7, RedTeamOpsRepository.getMitreTacticMissions().size)
+    }
+
+    @Test
+    fun fieldSwissKnifeBannerWolHttpAndKAnonymityWorkCorrectly() = runBlocking {
+        // 1. Wake-on-LAN 102-byte magic packet verification
+        val (macNorm, magic) = com.example.data.FieldSwissKnifeEngine.buildMagicPacket("aa-bb-cc-dd-ee-ff").getOrThrow()
+        assertEquals("AA:BB:CC:DD:EE:FF", macNorm)
+        assertEquals(102, magic.size)
+        assertTrue((0 until 6).all { magic[it] == 0xFF.toByte() })
+        assertEquals(0xAA.toByte(), magic[6])
+        assertEquals(0xFF.toByte(), magic[11])
+        assertTrue(com.example.data.FieldSwissKnifeEngine.buildMagicPacket("invalid-mac").isFailure)
+
+        // 2. SHA-1 k-Anonymity calculation & HIBP suffix parser
+        val sha1 = com.example.data.FieldSwissKnifeEngine.computeSha1Upper("123456")
+        assertEquals("7C4A8D09CA3762AF61E59520943DC26494F8941B", sha1)
+        val prefix5 = sha1.take(5)
+        val suffix35 = sha1.substring(5)
+        assertEquals("7C4A8", prefix5)
+        val mockHibpBody = "00000000000000000000000000000000001:4\r\n$suffix35:29123456\r\n"
+        assertEquals(
+            29123456L,
+            com.example.data.FieldSwissKnifeEngine.parsePwnedRangeResponse(suffix35, mockHibpBody)
+        )
+        assertEquals(
+            0L,
+            com.example.data.FieldSwissKnifeEngine.parsePwnedRangeResponse("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", mockHibpBody)
+        )
+
+        // 3. Banner formatting for SSH & HTTP
+        val sshBanner = RealNetworkAuditEngine.formatBannerBytes(
+            "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13\r\n".toByteArray(),
+            isHttpPort = false
+        )
+        assertTrue(sshBanner?.contains("OpenSSH_9.6p1") == true)
+
+        // 4. Socket banner grabbing & Custom HTTP Client (GET / POST / OPTIONS) against loopback server
+        val server = LocalVulnerableHttpServer(port = 0)
+        val boundPort = server.start().getOrThrow()
+        try {
+            val grabbedBanner = RealNetworkAuditEngine.grabServiceBanner("127.0.0.1", boundPort)
+            assertTrue(grabbedBanner?.contains("HTTP/1.1 200 OK") == true)
+            assertTrue(grabbedBanner?.contains("CyberLab-Loopback-HTTP/1.0") == true)
+
+            val optionsResp = com.example.data.FieldSwissKnifeEngine.executeHttpApiRequest(
+                com.example.data.CustomHttpRequestSpec(
+                    method = "OPTIONS",
+                    url = "http://127.0.0.1:$boundPort/login",
+                    userAgent = "CyberLabTestAgent/2.0",
+                    authorization = "Bearer demo_token",
+                    cookie = "sid=abc123"
+                )
+            ).getOrThrow()
+            assertEquals(204, optionsResp.statusCode)
+            val headersMap = optionsResp.responseHeaders.associate { it.first.lowercase() to it.second }
+            assertTrue(headersMap["allow"]?.contains("OPTIONS") == true)
+            assertEquals("CyberLabTestAgent/2.0", headersMap["x-received-user-agent"])
+            assertEquals("true", headersMap["x-auth-header-detected"])
+            assertEquals("true", headersMap["x-cookie-header-detected"])
+
+            val postResp = com.example.data.FieldSwissKnifeEngine.executeHttpApiRequest(
+                com.example.data.CustomHttpRequestSpec(
+                    method = "POST",
+                    url = "http://127.0.0.1:$boundPort/login",
+                    body = "user=admin' OR '1'='1&pass=demo"
+                )
+            ).getOrThrow()
+            assertEquals(200, postResp.statusCode)
+            assertTrue(postResp.rawBody.contains(LocalVulnerableHttpServer.FLAG_SQLI))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun commandAnatomyEngineParsesTokensDiagnosesErrorsAndComputesProgressivePath() {
+        val nmapBlocks = com.example.data.CommandAnatomyEngine.parseCommandAnatomy("nmap -sV 192.168.1.45")
+        assertEquals(3, nmapBlocks.size)
+        assertEquals(com.example.data.CommandTokenRole.TOOL, nmapBlocks[0].role)
+        assertEquals(com.example.data.CommandTokenRole.FLAG, nmapBlocks[1].role)
+        assertEquals(com.example.data.CommandTokenRole.TARGET, nmapBlocks[2].role)
+
+        val termuxBlocks = com.example.data.CommandAnatomyEngine.parseCommandAnatomy("pkg install nmap -y")
+        assertEquals(4, termuxBlocks.size)
+        assertEquals(com.example.data.CommandTokenRole.TOOL, termuxBlocks[0].role)
+        assertEquals(com.example.data.CommandTokenRole.FLAG, termuxBlocks[1].role)
+
+        val upperDiag = com.example.data.CommandAnatomyEngine.diagnoseFailedCommand(
+            enteredCommand = "NMAP 192.168.1.0/24",
+            expectedCommand = "nmap 192.168.1.0/24"
+        )
+        assertTrue(upperDiag.headline.contains("mayúsculas", ignoreCase = true))
+        assertEquals("nmap 192.168.1.0/24", upperDiag.suggestedCommand)
+
+        val typoDiag = com.example.data.CommandAnatomyEngine.diagnoseFailedCommand(
+            enteredCommand = "nmpa 192.168.1.0/24",
+            expectedCommand = "nmap 192.168.1.0/24"
+        )
+        assertTrue(typoDiag.explanation.contains("nmap", ignoreCase = true))
+
+        val modules = CyberCourseRepository.getModules()
+        val firstStep = com.example.data.CommandAnatomyEngine.computeNextRecommendedStep(
+            modules = modules,
+            completedLessonIds = emptySet(),
+            levelZeroCompleted = false,
+            pentestSolvedCount = 0,
+            realServerSolvedCount = 0,
+            homeAuditChecklistCount = 0,
+            redTeamPythonLabsCount = 0,
+            hasEarnedDiploma = false
+        )
+        assertEquals(com.example.data.RecommendedDestination.LEVEL_ZERO, firstStep.destination)
+
+        val lockedLevels = com.example.data.CommandAnatomyEngine.computeProgressiveLevels(
+            freeExplorationMode = false,
+            levelZeroCompleted = false,
+            completedLessonsCount = 0,
+            pentestSolvedCount = 0,
+            solvedCtfCount = 0,
+            level1Progress = 0f,
+            level2Progress = 0f,
+            level3Progress = 0f,
+            level4Progress = 0f
+        )
+        assertTrue(lockedLevels[0].isUnlocked)
+        assertFalse(lockedLevels[1].isUnlocked)
+        assertFalse(lockedLevels[2].isUnlocked)
+        assertFalse(lockedLevels[3].isUnlocked)
+
+        val freeLevels = com.example.data.CommandAnatomyEngine.computeProgressiveLevels(
+            freeExplorationMode = true,
+            levelZeroCompleted = false,
+            completedLessonsCount = 0,
+            pentestSolvedCount = 0,
+            solvedCtfCount = 0,
+            level1Progress = 0f,
+            level2Progress = 0f,
+            level3Progress = 0f,
+            level4Progress = 0f
+        )
+        assertTrue(freeLevels.all { it.isUnlocked })
+    }
+
+    @Test
+    fun mobileAuditEngineScoresInstalledAppsAndValidatesSimulatedApkLab() {
+        val riskyApp = com.example.data.MobileAuditEngine.evaluateAppRisk(
+            appName = "Limpiador Sospechoso",
+            packageName = "com.fake.cleaner",
+            isSystemApp = false,
+            grantedPermissions = setOf(
+                "android.permission.READ_SMS",
+                "android.permission.ACCESS_BACKGROUND_LOCATION"
+            ),
+            isAccessibilityActive = true
+        )
+        assertEquals(com.example.data.PrivacyExposureLevel.CRITICAL, riskyApp.riskLevel)
+        assertEquals(3, riskyApp.grantedCriticalPermissions.size)
+
+        val cleanApp = com.example.data.MobileAuditEngine.evaluateAppRisk(
+            appName = "Calculadora Limpia",
+            packageName = "com.clean.calc",
+            isSystemApp = false,
+            grantedPermissions = setOf("android.permission.INTERNET"),
+            isAccessibilityActive = false
+        )
+        assertEquals(com.example.data.PrivacyExposureLevel.LOW, cleanApp.riskLevel)
+        assertTrue(cleanApp.grantedCriticalPermissions.isEmpty())
+
+        val report = com.example.data.MobileAuditEngine.summarizeAuditReport(listOf(cleanApp, riskyApp))
+        assertEquals(2, report.userAppsCount)
+        assertEquals(1, report.flaggedAppsCount)
+        assertTrue(report.overallExposureScore >= 60)
+        assertEquals("com.fake.cleaner", report.apps.first().packageName)
+
+        val apkCase = com.example.data.MobileAuditEngine.getSimulatedApkCase()
+        assertEquals(3, apkCase.questions.size)
+        assertTrue(apkCase.manifestXml.contains("BIND_ACCESSIBILITY_SERVICE"))
+        assertTrue(apkCase.sourceCodeSnippet.contains("raw_password"))
+        assertTrue(apkCase.questions.all { it.correctIndex in it.options.indices && it.remediationCode.isNotBlank() })
     }
 }

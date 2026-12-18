@@ -192,9 +192,16 @@ location ~ /\.(?!well-known) { deny all; return 404; }
             val fullPath = parts.getOrNull(1) ?: "/"
 
             var contentLength = 0
+            val receivedHeaders = mutableMapOf<String, String>()
             while (true) {
                 val header = reader.readLine() ?: break
                 if (header.isEmpty()) break
+                val colon = header.indexOf(':')
+                if (colon > 0) {
+                    val hName = header.substring(0, colon).trim()
+                    val hVal = header.substring(colon + 1).trim()
+                    receivedHeaders[hName.lowercase(Locale.US)] = hVal
+                }
                 if (header.startsWith("Content-Length:", ignoreCase = true)) {
                     contentLength = header.substringAfter(":").trim().toIntOrNull() ?: 0
                 }
@@ -213,20 +220,39 @@ location ~ /\.(?!well-known) { deny all; return 404; }
                 ""
             }
 
-            val (statusLine, htmlBody) = routeRequest(method, fullPath, body)
+            val effectiveMethod = if (method == "HEAD") "GET" else method
+            val (statusLine, htmlBody) = if (method == "OPTIONS") {
+                "204 No Content" to ""
+            } else {
+                routeRequest(effectiveMethod, fullPath, body)
+            }
             log("$method $fullPath -> $statusLine")
 
             val bodyBytes = htmlBody.toByteArray(Charsets.UTF_8)
             val responseHeader = buildString {
                 append("HTTP/1.1 $statusLine\r\n")
+                append("Server: CyberLab-Loopback-HTTP/1.0\r\n")
                 append("Content-Type: text/html; charset=UTF-8\r\n")
                 append("Content-Length: ${bodyBytes.size}\r\n")
+                append("Allow: GET, POST, HEAD, OPTIONS\r\n")
+                append("Access-Control-Allow-Methods: GET, POST, HEAD, OPTIONS\r\n")
                 append("X-Lab-Server: CyberLab-Loopback-Sandbox\r\n")
+                receivedHeaders["user-agent"]?.let { ua ->
+                    append("X-Received-User-Agent: ${ua.take(80)}\r\n")
+                }
+                if (receivedHeaders.containsKey("authorization")) {
+                    append("X-Auth-Header-Detected: true\r\n")
+                }
+                if (receivedHeaders.containsKey("cookie")) {
+                    append("X-Cookie-Header-Detected: true\r\n")
+                }
                 append("Connection: close\r\n\r\n")
             }
             val out = sock.getOutputStream()
             out.write(responseHeader.toByteArray(Charsets.UTF_8))
-            out.write(bodyBytes)
+            if (method != "HEAD" && bodyBytes.isNotEmpty()) {
+                out.write(bodyBytes)
+            }
             out.flush()
         }
     }
@@ -240,7 +266,7 @@ location ~ /\.(?!well-known) { deny all; return 404; }
             "/" -> "200 OK" to """
                 <html><body>
                 <h1>Blanco Web Local (127.0.0.1:$actualPort)</h1>
-                <p>Servidor HTTP educativo activo en loopback. Endpoints: /login (SQLi), /search (XSS), /admin (Clave débil).</p>
+                <p>Servidor HTTP educativo activo en loopback. Endpoints: /login (SQLi), /search (XSS), /admin (Clave débil), /robots.txt, /.env.</p>
                 </body></html>
             """.trimIndent()
 

@@ -57,6 +57,7 @@ data class PersistedCyberState(
     val mitreCompletedIds: Set<String> = emptySet(),
     val socNoiseLevel: Int = 0,
     val selectedRoadmapLevel: Int = 1,
+    val freeExplorationMode: Boolean = false,
     val updateTrackingTag: String = "",
     val updateDownloadId: Long = 0L,
     val updateLockTimestampMs: Long = 0L
@@ -105,6 +106,7 @@ class CyberPreferencesRepository(private val context: Context) {
         val MITRE_COMPLETED_IDS = stringSetPreferencesKey("mitre_completed_ids")
         val SOC_NOISE_LEVEL = intPreferencesKey("soc_noise_level")
         val SELECTED_ROADMAP_LEVEL = intPreferencesKey("selected_roadmap_level")
+        val FREE_EXPLORATION_MODE = booleanPreferencesKey("free_exploration_mode")
         val UPDATE_TRACKING_TAG = stringPreferencesKey("update_tracking_tag")
         val UPDATE_DOWNLOAD_ID = longPreferencesKey("update_download_id")
         val UPDATE_LOCK_TIMESTAMP_MS = longPreferencesKey("update_lock_timestamp_ms")
@@ -154,6 +156,7 @@ class CyberPreferencesRepository(private val context: Context) {
             mitreCompletedIds = prefs[Keys.MITRE_COMPLETED_IDS] ?: emptySet(),
             socNoiseLevel = prefs[Keys.SOC_NOISE_LEVEL] ?: 0,
             selectedRoadmapLevel = (prefs[Keys.SELECTED_ROADMAP_LEVEL] ?: 1).coerceIn(1, 4),
+            freeExplorationMode = prefs[Keys.FREE_EXPLORATION_MODE] ?: false,
             updateTrackingTag = prefs[Keys.UPDATE_TRACKING_TAG] ?: "",
             updateDownloadId = prefs[Keys.UPDATE_DOWNLOAD_ID] ?: 0L,
             updateLockTimestampMs = prefs[Keys.UPDATE_LOCK_TIMESTAMP_MS] ?: 0L
@@ -693,6 +696,12 @@ class CyberPreferencesRepository(private val context: Context) {
             prefs[Keys.UPDATE_TRACKING_TAG] = ""
             prefs[Keys.UPDATE_DOWNLOAD_ID] = 0L
             prefs[Keys.UPDATE_LOCK_TIMESTAMP_MS] = 0L
+        }
+    }
+
+    suspend fun setFreeExplorationMode(enabled: Boolean) {
+        context.cyberDataStore.edit { prefs ->
+            prefs[Keys.FREE_EXPLORATION_MODE] = enabled
         }
     }
 

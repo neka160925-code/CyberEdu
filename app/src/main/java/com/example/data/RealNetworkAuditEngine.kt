@@ -27,6 +27,8 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 
 data class LocalNetworkInfo(
     val localIp: String,
@@ -63,7 +65,8 @@ data class TcpPortScanResult(
     val isOpen: Boolean,
     val latencyMs: Long,
     val riskLevel: PortRiskLevel,
-    val defenseAdvice: String
+    val defenseAdvice: String,
+    val banner: String? = null
 )
 
 data class SecurityHeaderAudit(
@@ -143,10 +146,13 @@ data class HomeAuditChecklistStep(
 object RealNetworkAuditEngine {
 
     const val SOCKET_CONNECT_TIMEOUT_MS = 300
+    private const val BANNER_READ_TIMEOUT_MS = 650
     private const val LAN_PING_TIMEOUT_MS = 260
     private const val LAN_TCP_PROBE_TIMEOUT_MS = 180
     private val LAN_PROBE_PORTS = listOf(80, 443, 445, 53)
     val ROUTER_AUDIT_PORTS = listOf(21, 22, 23, 80, 8080)
+    val BANNER_GRAB_PORTS = setOf(21, 22, 23, 25, 80, 110, 443, 8080)
+    private val HTTP_BANNER_PORTS = setOf(80, 443, 8080, 8085)
 
     fun getHomeAuditChecklist(): List<HomeAuditChecklistStep> = listOf(
         HomeAuditChecklistStep(
@@ -499,9 +505,18 @@ object RealNetworkAuditEngine {
                     semaphore.withPermit {
                         ensureActive()
                         val startNs = System.nanoTime()
+                        var detectedBanner: String? = null
                         val isOpen = try {
                             Socket().use { socket ->
                                 socket.connect(InetSocketAddress(cleanIp, spec.port), SOCKET_CONNECT_TIMEOUT_MS)
+                                if (spec.port in BANNER_GRAB_PORTS) {
+                                    detectedBanner = if (spec.port == 443) {
+                                        grabTlsHttpBanner(cleanIp, spec.port)
+                                            ?: readBannerFromConnectedSocket(socket, spec.port)
+                                    } else {
+                                        readBannerFromConnectedSocket(socket, spec.port)
+                                    }
+                                }
                                 true
                             }
                         } catch (_: Exception) {
@@ -514,7 +529,8 @@ object RealNetworkAuditEngine {
                             isOpen = isOpen,
                             latencyMs = elapsedMs,
                             riskLevel = spec.riskLevel,
-                            defenseAdvice = spec.defenseAdvice
+                            defenseAdvice = spec.defenseAdvice,
+                            banner = detectedBanner
                         )
                         onProgress(completed.incrementAndGet(), res)
                         res
@@ -524,6 +540,118 @@ object RealNetworkAuditEngine {
         }
 
         results.sortedWith(compareByDescending<TcpPortScanResult> { it.isOpen }.thenBy { it.port })
+    }
+
+    suspend fun grabServiceBanner(targetIp: String, port: Int): String? = withContext(Dispatchers.IO) {
+        val cleanIp = targetIp.trim()
+        if (cleanIp.isEmpty() || port !in 1..65535) return@withContext null
+        try {
+            if (port == 443) {
+                return@withContext grabTlsHttpBanner(cleanIp, port)
+            }
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(cleanIp, port), SOCKET_CONNECT_TIMEOUT_MS.coerceAtLeast(500))
+                readBannerFromConnectedSocket(socket, port, allowHttpFallback = true)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun grabTlsHttpBanner(targetIp: String, port: Int): String? {
+        return try {
+            val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
+            (factory.createSocket() as SSLSocket).use { sslSocket ->
+                sslSocket.connect(InetSocketAddress(targetIp, port), 700)
+                sslSocket.soTimeout = BANNER_READ_TIMEOUT_MS
+                sslSocket.startHandshake()
+                val out = sslSocket.outputStream
+                out.write("HEAD / HTTP/1.0\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                out.flush()
+                val bytes = readSocketSample(sslSocket.inputStream)
+                formatBannerBytes(bytes, isHttpPort = true)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun readBannerFromConnectedSocket(
+        socket: Socket,
+        port: Int,
+        allowHttpFallback: Boolean = false
+    ): String? {
+        return try {
+            socket.soTimeout = BANNER_READ_TIMEOUT_MS
+            val isHttp = port in HTTP_BANNER_PORTS
+            if (isHttp) {
+                val out = socket.getOutputStream()
+                out.write("HEAD / HTTP/1.0\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                out.flush()
+                val bytes = readSocketSample(socket.getInputStream())
+                return formatBannerBytes(bytes, isHttpPort = true)
+            }
+            var bytes = readSocketSample(socket.getInputStream())
+            if (bytes.isEmpty() && allowHttpFallback && port !in setOf(21, 22, 23, 25, 110)) {
+                val out = socket.getOutputStream()
+                out.write("HEAD / HTTP/1.0\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                out.flush()
+                bytes = readSocketSample(socket.getInputStream())
+                return formatBannerBytes(bytes, isHttpPort = true)
+            }
+            formatBannerBytes(bytes, isHttpPort = false)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun readSocketSample(input: java.io.InputStream): ByteArray {
+        val buf = ByteArray(1024)
+        val total = java.io.ByteArrayOutputStream()
+        return try {
+            var read = input.read(buf)
+            while (read > 0 && total.size() < 1024) {
+                total.write(buf, 0, read)
+                if (total.size() >= 512 || input.available() <= 0) break
+                read = input.read(buf)
+            }
+            total.toByteArray()
+        } catch (_: Exception) {
+            total.toByteArray()
+        }
+    }
+
+    fun formatBannerBytes(rawBytes: ByteArray, isHttpPort: Boolean): String? {
+        if (rawBytes.isEmpty()) return null
+        val cleaned = buildString {
+            for (b in rawBytes) {
+                val u = b.toInt() and 0xFF
+                when {
+                    u == 0x0A || u == 0x0D -> append('\n')
+                    u == 0x09 -> append(' ')
+                    u in 0x20..0x7E -> append(u.toChar())
+                }
+            }
+        }
+        val lines = cleaned.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.isEmpty()) {
+            // If Telnet sends pure binary negotiation bytes (IAC 0xFF ...)
+            val firstBytesHex = rawBytes.take(8).joinToString(" ") { "%02X".format(it) }
+            return "Negociación binaria recibida ($firstBytesHex)"
+        }
+        if (isHttpPort) {
+            val statusLine = lines.firstOrNull { it.startsWith("HTTP/", ignoreCase = true) } ?: lines.first()
+            val serverHeader = lines.firstOrNull { it.startsWith("Server:", ignoreCase = true) }
+            val poweredBy = lines.firstOrNull {
+                it.startsWith("X-Powered-By:", ignoreCase = true) ||
+                    it.startsWith("X-Lab-Server:", ignoreCase = true)
+            }
+            return listOfNotNull(statusLine, serverHeader, poweredBy)
+                .distinct()
+                .joinToString(" | ")
+                .take(240)
+        }
+        return lines.take(2).joinToString(" | ").take(240)
     }
 
     fun normalizeHttpsUrl(rawInput: String): String {

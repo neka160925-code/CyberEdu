@@ -319,6 +319,33 @@ for nombre, contenido in archivos_en_router.items():
             targetTab = PracticeTarget.TERMINAL
         ),
         CheatSheetItem(
+            id = "cs_termux_update",
+            title = "pkg update — Actualizar catálogo en Termux",
+            category = CheatSheetCategory.TERMUX,
+            commandOrCode = "pkg update -y",
+            explanation = "Descarga la lista más reciente de herramientas oficiales disponibles dentro de Termux en Android.",
+            tip = "Ejecútalo siempre antes de instalar nuevas herramientas para evitar errores de versión.",
+            targetTab = PracticeTarget.TERMINAL
+        ),
+        CheatSheetItem(
+            id = "cs_termux_nmap",
+            title = "pkg install nmap — Instalar escáner en Termux",
+            category = CheatSheetCategory.TERMUX,
+            commandOrCode = "pkg install nmap -y",
+            explanation = "Instala el escáner de redes Nmap en tu terminal Termux para auditar únicamente tu propia red local.",
+            tip = "Puedes practicar los mismos comandos de Nmap aquí en CyberLab sin salir de la app.",
+            targetTab = PracticeTarget.TERMINAL
+        ),
+        CheatSheetItem(
+            id = "cs_termux_storage",
+            title = "termux-setup-storage — Carpeta compartida",
+            category = CheatSheetCategory.TERMUX,
+            commandOrCode = "termux-setup-storage",
+            explanation = "Conecta Termux de forma segura con tus carpetas de descargas para guardar reportes de auditoría.",
+            tip = "Solo concede acceso cuando realmente necesites exportar o leer archivos propios.",
+            targetTab = PracticeTarget.TERMINAL
+        ),
+        CheatSheetItem(
             id = "cs_py_vars_list",
             title = "Listas y bucles for en Python",
             category = CheatSheetCategory.PYTHON,

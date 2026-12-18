@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.CustomHttpRequestSpec
 import com.example.data.DnsRecordType
 import com.example.data.LanHostResult
 import com.example.data.PortRiskLevel
@@ -74,6 +75,7 @@ import com.example.data.RealNetworkAuditEngine
 import com.example.data.TcpPortScanResult
 import com.example.ui.components.CyberCard
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.TerminalCodeBox
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberAmberContainer
 import com.example.ui.theme.CyberBackground
@@ -117,9 +119,18 @@ fun RealAuditLabScreen(
     onRunDnsQuery: (String?) -> Unit,
     onToggleHomeAuditStep: (String) -> Unit,
     onOpenRouterLab: () -> Unit,
+    onRefreshWifi: () -> Unit = {},
+    onGrabBanner: (String, Int) -> Unit = { _, _ -> },
+    onCalculateCidr: (String) -> Unit = {},
+    onSendWol: (String, String) -> Unit = { _, _ -> },
+    onSendCustomHttpRequest: (CustomHttpRequestSpec) -> Unit = {},
+    onGenerateSwissPassword: (Int, Boolean) -> String = { _, _ -> "" },
+    onCheckPasswordPwned: (String) -> Unit = {},
+    onRunMobileAppsAudit: () -> Unit = {},
+    onOpenApkAnalysisLab: () -> Unit = {},
     onAskMentor: (String) -> Unit = {}
 ) {
-    // 0=Mi Wi-Fi, 1=Router, 2=Puertos TCP, 3=Blanco 8085, 4=Web/SSL, 5=DNS DoH, 6=Checklist 5P
+    // 0=Mi Wi-Fi, 1=Router, 2=Puertos TCP, 3=Blanco 8085, 4=Web/SSL, 5=DNS DoH, 6=Checklist 5P, 7=Navaja Suiza, 8=Apps y Permisos
     var selectedTab by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
@@ -144,7 +155,7 @@ fun RealAuditLabScreen(
                             color = CyberTextPrimary
                         )
                         Text(
-                            text = "Wi-Fi, Router, Puertos, Blanco 127.0.0.1, SSL y DNS",
+                            text = "Wi-Fi, Router, Puertos, Blanco 127.0.0.1, Navaja Suiza y SSL",
                             style = MaterialTheme.typography.labelSmall,
                             color = CyberGreen
                         )
@@ -209,7 +220,9 @@ fun RealAuditLabScreen(
                         "Blanco 8085",
                         "Web / SSL",
                         "DNS DoH",
-                        "Checklist 5P"
+                        "Checklist 5P",
+                        "🛠️ Navaja Suiza",
+                        "📱 Apps y Permisos"
                     )
                     Row(
                         modifier = Modifier
@@ -252,6 +265,39 @@ fun RealAuditLabScreen(
                                 onStartScan = onStartLanScan,
                                 onCancelScan = onCancelLanScan
                             )
+                        }
+                        item {
+                            CyberCard(borderColor = CyberCyan.copy(alpha = 0.55f)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "🛠️ Navaja Suiza de Campo (Utilidades Reales)",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = CyberCyan
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "Banner Grabbing, Inspector Wi-Fi/CIDR/WoL, Cliente HTTP y Verificador HIBP k-Anonymity.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = CyberTextSecondary
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    OutlinedButton(
+                                        onClick = { selectedTab = 7 },
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("open_swiss_knife_shortcut"),
+                                        border = BorderStroke(1.dp, CyberCyan)
+                                    ) {
+                                        Text("Abrir", color = CyberCyan)
+                                    }
+                                }
+                            }
                         }
                         if (state.lanHosts.isNotEmpty()) {
                             item {
@@ -358,8 +404,37 @@ fun RealAuditLabScreen(
                             HomeAuditChecklistSection(
                                 checkedIds = homeAuditChecklistIds,
                                 onToggleStep = onToggleHomeAuditStep,
-                                onJumpToTab = { tabIdx -> selectedTab = tabIdx.coerceIn(0, 6) },
+                                onJumpToTab = { tabIdx -> selectedTab = tabIdx.coerceIn(0, 7) },
                                 onOpenRouterLab = onOpenRouterLab
+                            )
+                        }
+                    }
+
+                    7 -> {
+                        item {
+                            FieldSwissKnifeSection(
+                                state = state,
+                                onRefreshWifi = onRefreshWifi,
+                                onGrabBanner = onGrabBanner,
+                                onCalculateCidr = onCalculateCidr,
+                                onSendWol = onSendWol,
+                                onSendHttpRequest = onSendCustomHttpRequest,
+                                onStartLocalServer = onStartLocalServer,
+                                onGeneratePassword = onGenerateSwissPassword,
+                                onCheckPwned = onCheckPasswordPwned,
+                                onOpenTcpScannerTab = { selectedTab = 2 }
+                            )
+                        }
+                    }
+
+                    8 -> {
+                        item {
+                            MobileAppsAuditSection(
+                                isScanning = state.isScanningInstalledApps,
+                                report = state.installedAppsAuditReport,
+                                errorMessage = state.installedAppsAuditError,
+                                onStartScan = onRunMobileAppsAudit,
+                                onOpenApkAnalysisLab = onOpenApkAnalysisLab
                             )
                         }
                     }
@@ -687,6 +762,13 @@ private fun TcpPortResultCard(result: TcpPortScanResult) {
                 style = MaterialTheme.typography.bodySmall,
                 color = CyberTextPrimary
             )
+            if (!result.banner.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                TerminalCodeBox(
+                    title = "Banner Capturado (TCP/${result.port})",
+                    code = result.banner
+                )
+            }
         }
     }
 }
