@@ -88,8 +88,10 @@ import com.example.ui.screens.PracticeLabsScreen
 import com.example.ui.screens.ProfileSettingsScreen
 import com.example.ui.screens.PythonRedTeamWorkshopScreen
 import com.example.ui.screens.RealAuditLabScreen
+import com.example.ui.screens.RedTeamLogbookScreen
 import com.example.ui.screens.RedTeamOpsScreen
 import com.example.ui.screens.RouterLabScreen
+import com.example.ui.screens.SpacedRepetitionScreen
 import com.example.ui.screens.WebSecuritySimScreen
 import com.example.ui.theme.CyberBackground
 import com.example.ui.theme.CyberGreen
@@ -123,6 +125,8 @@ object AppRoutes {
     const val PYTHON_WORKSHOP = "python_workshop"
     const val RED_TEAM_OPS = "red_team_ops"
     const val APK_ANALYSIS_LAB = "apk_analysis_lab"
+    const val SPACED_REPETITION = "spaced_repetition"
+    const val RED_TEAM_LOGBOOK = "red_team_logbook"
 
     fun lessonDetail(lessonId: String) = "lesson/$lessonId"
 }
@@ -407,7 +411,9 @@ fun CyberLabApp(
                             onOpenApkAnalysisLab = { navController.navigate(AppRoutes.APK_ANALYSIS_LAB) },
                             onToggleFreeExploration = viewModel::setFreeExplorationMode,
                             onOpenProfileSettings = { navController.navigate(AppRoutes.PROFILE_SETTINGS) },
-                            onDismissUpdateBanner = viewModel::dismissUpdateBanner
+                            onDismissUpdateBanner = viewModel::dismissUpdateBanner,
+                            onOpenSpacedRepetition = { navController.navigate(AppRoutes.SPACED_REPETITION) },
+                            onOpenRedTeamLogbook = { navController.navigate(AppRoutes.RED_TEAM_LOGBOOK) }
                         )
                     }
 
@@ -539,7 +545,9 @@ fun CyberLabApp(
                             onSaveCurrentPythonScript = viewModel::saveCurrentPythonScript,
                             onLoadSavedPythonScript = viewModel::loadSavedPythonScript,
                             onDeleteSavedPythonScript = viewModel::deleteSavedPythonScript,
-                            onOpenProfileSettings = { navController.navigate(AppRoutes.PROFILE_SETTINGS) }
+                            onOpenProfileSettings = { navController.navigate(AppRoutes.PROFILE_SETTINGS) },
+                            onLogWeakPoint = viewModel::recordWeakPoint,
+                            onSaveWriteup = viewModel::saveRedTeamWriteup
                         )
                     }
 
@@ -769,7 +777,8 @@ fun CyberLabApp(
                             onAskMentor = { prompt ->
                                 viewModel.sendMentorMessage(prompt)
                                 navigateToTab(AppRoutes.MENTOR)
-                            }
+                            },
+                            onSaveWriteup = viewModel::saveRedTeamWriteup
                         )
                     }
 
@@ -797,7 +806,11 @@ fun CyberLabApp(
                             onAskMentor = { prompt ->
                                 viewModel.sendMentorMessage(prompt)
                                 navigateToTab(AppRoutes.MENTOR)
-                            }
+                            },
+                            userGeminiApiKey = uiState.userGeminiApiKey,
+                            onOpenProfileSettings = { navController.navigate(AppRoutes.PROFILE_SETTINGS) },
+                            onLogWeakPoint = viewModel::recordWeakPoint,
+                            onSaveWriteup = viewModel::saveRedTeamWriteup
                         )
                     }
 
@@ -815,7 +828,32 @@ fun CyberLabApp(
                             onAskMentor = { prompt ->
                                 viewModel.sendMentorMessage(prompt)
                                 navigateToTab(AppRoutes.MENTOR)
-                            }
+                            },
+                            userGeminiApiKey = uiState.userGeminiApiKey,
+                            onOpenProfileSettings = { navController.navigate(AppRoutes.PROFILE_SETTINGS) },
+                            onLogWeakPoint = viewModel::recordWeakPoint,
+                            onSaveWriteup = viewModel::saveRedTeamWriteup
+                        )
+                    }
+
+                    composable(AppRoutes.SPACED_REPETITION) {
+                        SpacedRepetitionScreen(
+                            savedWeakPoints = uiState.memoryWeakPoints,
+                            streakSummary = uiState.studyStreakSummary,
+                            sessionsCompleted = uiState.memorySessionsCompleted,
+                            onCardOutcome = viewModel::submitMemoryFlashcardOutcome,
+                            onSessionFinished = viewModel::completeMemoryReviewSession,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(AppRoutes.RED_TEAM_LOGBOOK) {
+                        RedTeamLogbookScreen(
+                            writeups = uiState.redTeamWriteups,
+                            streakSummary = uiState.studyStreakSummary,
+                            onSaveWriteup = viewModel::saveRedTeamWriteup,
+                            onDeleteWriteup = viewModel::deleteRedTeamWriteup,
+                            onBack = { navController.popBackStack() }
                         )
                     }
 

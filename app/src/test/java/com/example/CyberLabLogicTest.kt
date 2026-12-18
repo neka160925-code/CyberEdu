@@ -744,4 +744,118 @@ class CyberLabLogicTest {
         assertTrue(suggested.endsWith(".py"))
         assertTrue(suggested.contains("auditar"))
     }
+
+    @Test
+    fun pedagogySpacedRepetitionStreakWriteupCodecsAndSocraticHintsWork() {
+        // 1. Daily study streak computation
+        val activeDates = setOf("2026-12-16", "2026-12-17", "2026-12-18")
+        val streakToday = com.example.data.PedagogyEngine.computeStudyStreak(
+            activeDates = activeDates,
+            savedBestStreak = 2,
+            todayKey = "2026-12-18"
+        )
+        assertEquals(3, streakToday.currentStreakDays)
+        assertEquals(3, streakToday.bestStreakDays)
+        assertTrue(streakToday.studiedToday)
+
+        // Preserves streak if studied yesterday but not yet today
+        val streakYesterday = com.example.data.PedagogyEngine.computeStudyStreak(
+            activeDates = setOf("2026-12-16", "2026-12-17"),
+            savedBestStreak = 5,
+            todayKey = "2026-12-18"
+        )
+        assertEquals(2, streakYesterday.currentStreakDays)
+        assertEquals(5, streakYesterday.bestStreakDays)
+        assertFalse(streakYesterday.studiedToday)
+
+        // Broken streak if 2+ days missed
+        val broken = com.example.data.PedagogyEngine.computeStudyStreak(
+            activeDates = setOf("2026-12-15"),
+            savedBestStreak = 4,
+            todayKey = "2026-12-18"
+        )
+        assertEquals(0, broken.currentStreakDays)
+        assertEquals(4, broken.bestStreakDays)
+
+        // 2. Spaced repetition review scheduling & mastery at streak 3
+        val now = 1_700_000_000_000L
+        var wp = com.example.data.PedagogyEngine.inferWeakPointFromTerminalCommand("NMAP -sv 192.168.1.1")
+        assertEquals("wp_cmd_nmap", wp.id)
+        assertFalse(wp.isMastered)
+
+        wp = com.example.data.PedagogyEngine.applyReviewOutcome(wp, remembered = true, nowMs = now)
+        assertEquals(1, wp.masteryStreak)
+        assertFalse(wp.isMastered)
+
+        wp = com.example.data.PedagogyEngine.applyReviewOutcome(wp, remembered = true, nowMs = now)
+        assertEquals(2, wp.masteryStreak)
+        assertFalse(wp.isMastered)
+
+        wp = com.example.data.PedagogyEngine.applyReviewOutcome(wp, remembered = true, nowMs = now)
+        assertEquals(3, wp.masteryStreak)
+        assertTrue(wp.isMastered)
+
+        val missedAgain = com.example.data.PedagogyEngine.applyReviewOutcome(wp, remembered = false, nowMs = now)
+        assertEquals(0, missedAgain.masteryStreak)
+        assertFalse(missedAgain.isMastered)
+        assertEquals(2, missedAgain.mistakeCount)
+
+        // Deck prioritizes user mistakes and fills to 6 cards
+        val deck = com.example.data.PedagogyEngine.buildTwoMinuteReviewDeck(
+            savedWeakPoints = listOf(missedAgain),
+            nowMs = now,
+            maxCards = 6
+        )
+        assertEquals(6, deck.size)
+        assertEquals("wp_cmd_nmap", deck.first().id)
+
+        // 3. Pure-Kotlin Base64 codecs preserve UTF-8 accents and pipe chars
+        val encodedWp = com.example.data.PedagogyEngine.encodeWeakPoints(listOf(missedAgain))
+        val decodedWp = com.example.data.PedagogyEngine.decodeWeakPoints(encodedWp)
+        assertEquals(1, decodedWp.size)
+        assertEquals(missedAgain.topic, decodedWp.first().topic)
+        assertEquals(missedAgain.expectedAnswer, decodedWp.first().expectedAnswer)
+
+        val writeup = com.example.data.RedTeamWriteup(
+            id = "wu_1",
+            labTitle = "Auditoría Puerto 23 | Router",
+            category = "Laboratorio Real",
+            findingsNote = "Detecté Telnet abierto en 192.168.1.1 (texto plano).",
+            defenseTakeaway = "Desactivar Telnet y usar SSH en red local.",
+            createdAtMs = now
+        )
+        val decodedWu = com.example.data.PedagogyEngine.decodeWriteups(
+            com.example.data.PedagogyEngine.encodeWriteups(listOf(writeup))
+        )
+        assertEquals(1, decodedWu.size)
+        assertEquals(writeup.labTitle, decodedWu.first().labTitle)
+        assertEquals(writeup.defenseTakeaway, decodedWu.first().defenseTakeaway)
+
+        // 4. Socratic Tutor 3-level progressive hints (offline/no-key fallback)
+        val linuxCtx = com.example.ai.SocraticChallengeContext(
+            challengeId = "linux_test",
+            domain = "Linux",
+            title = "Escaneo de red",
+            goal = "Descubrir equipos en 192.168.1.0/24"
+        )
+        val h1 = com.example.ai.SocraticTutorAi.buildLocalFallbackHint(linuxCtx, 1)
+        val h2 = com.example.ai.SocraticTutorAi.buildLocalFallbackHint(linuxCtx, 2)
+        val h3 = com.example.ai.SocraticTutorAi.buildLocalFallbackHint(linuxCtx, 3)
+        assertTrue(h1.contains("Nivel 1"))
+        assertTrue(h2.contains("Nivel 2"))
+        assertTrue(h3.contains("Nivel 3"))
+        assertFalse(h1 == h2)
+        assertFalse(h2 == h3)
+
+        val noKeyResult = runBlocking {
+            com.example.ai.SocraticTutorAi.requestSocraticHint(
+                apiKey = "",
+                context = linuxCtx,
+                hintLevel = 1
+            )
+        }
+        assertFalse(noKeyResult.usedGeminiApi)
+        assertEquals(1, noKeyResult.level)
+        assertEquals(h1, noKeyResult.hintText)
+    }
 }

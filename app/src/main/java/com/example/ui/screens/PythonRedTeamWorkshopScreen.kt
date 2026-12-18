@@ -50,9 +50,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.ai.SocraticChallengeContext
+import com.example.data.MemoryWeakPointItem
 import com.example.data.RedTeamPythonLab
 import com.example.data.RedTeamPythonLabsRepository
 import com.example.ui.components.CyberCard
+import com.example.ui.components.SaveWriteupButton
+import com.example.ui.components.SocraticTutorButton
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.TerminalCodeBox
 import com.example.ui.theme.CyberAmber
@@ -74,7 +78,11 @@ fun PythonRedTeamWorkshopScreen(
     completedLabIds: Set<String>,
     onBack: () -> Unit,
     onOpenLabInPythonConsole: (RedTeamPythonLab) -> Unit,
-    onAskMentor: (String) -> Unit
+    onAskMentor: (String) -> Unit,
+    userGeminiApiKey: String = "",
+    onOpenProfileSettings: () -> Unit = {},
+    onLogWeakPoint: (MemoryWeakPointItem) -> Unit = {},
+    onSaveWriteup: (title: String, category: String, findings: String, defense: String) -> Unit = { _, _, _, _ -> }
 ) {
     val labs = remember { RedTeamPythonLabsRepository.getLabs() }
     val doneCount = labs.count { it.id in completedLabIds }
@@ -298,6 +306,40 @@ fun PythonRedTeamWorkshopScreen(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Mentor", color = CyberAmber)
                             }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SocraticTutorButton(
+                                context = SocraticChallengeContext(
+                                    challengeId = "py_workshop_${lab.id}",
+                                    domain = "Python",
+                                    title = lab.title,
+                                    goal = lab.objective,
+                                    fallbackHints = listOf(
+                                        "Nivel 1 (Concepto): Lee el objetivo de '${lab.title}'. ¿Qué datos de entrada recibe este script y qué señal de alerta debe detectar?",
+                                        "Nivel 2 (Estructura): Revisa los pasos guiados y ubica qué módulo estándar o bucle valida la regla principal en el código base.",
+                                        "Nivel 3 (Paso a paso): Abre el lab en Skulpt, ejecuta el código sin modificar para ver el marcador esperado y aplica la lección defensiva: ${lab.defenseLesson}"
+                                    )
+                                ),
+                                apiKey = userGeminiApiKey,
+                                onOpenSettings = onOpenProfileSettings,
+                                onWeakPointLogged = onLogWeakPoint,
+                                modifier = Modifier.weight(1f),
+                                label = "🧠 Pista IA",
+                                testTag = "rt_py_socratic_${lab.id}"
+                            )
+                            SaveWriteupButton(
+                                labTitle = "Python Lab ${lab.number}: ${lab.title}",
+                                category = "Python",
+                                onSaveWriteup = onSaveWriteup,
+                                modifier = Modifier.weight(1f),
+                                label = "📓 Bitácora",
+                                testTag = "rt_py_writeup_${lab.id}"
+                            )
                         }
                     }
                 }

@@ -63,7 +63,12 @@ data class PersistedCyberState(
     val updateDownloadId: Long = 0L,
     val updateLockTimestampMs: Long = 0L,
     val savedPythonScripts: List<SavedPythonScript> = emptyList(),
-    val userGeminiApiKey: String = ""
+    val userGeminiApiKey: String = "",
+    val memoryWeakPoints: List<MemoryWeakPointItem> = emptyList(),
+    val redTeamWriteups: List<RedTeamWriteup> = emptyList(),
+    val studyActiveDates: Set<String> = emptySet(),
+    val studyBestStreak: Int = 0,
+    val memorySessionsCompleted: Int = 0
 )
 
 class CyberPreferencesRepository(private val context: Context) {
@@ -115,6 +120,11 @@ class CyberPreferencesRepository(private val context: Context) {
         val UPDATE_LOCK_TIMESTAMP_MS = longPreferencesKey("update_lock_timestamp_ms")
         val SAVED_PYTHON_SCRIPTS = stringPreferencesKey("saved_python_scripts_b64")
         val USER_GEMINI_API_KEY = stringPreferencesKey("user_gemini_api_key")
+        val MEMORY_WEAK_POINTS = stringPreferencesKey("memory_weak_points_b64")
+        val RED_TEAM_WRITEUPS = stringPreferencesKey("red_team_writeups_b64")
+        val STUDY_ACTIVE_DATES = stringSetPreferencesKey("study_active_dates")
+        val STUDY_BEST_STREAK = intPreferencesKey("study_best_streak")
+        val MEMORY_SESSIONS_COMPLETED = intPreferencesKey("memory_sessions_completed")
     }
 
     val stateFlow: Flow<PersistedCyberState> = context.cyberDataStore.data.map { prefs ->
@@ -166,7 +176,12 @@ class CyberPreferencesRepository(private val context: Context) {
             updateDownloadId = prefs[Keys.UPDATE_DOWNLOAD_ID] ?: 0L,
             updateLockTimestampMs = prefs[Keys.UPDATE_LOCK_TIMESTAMP_MS] ?: 0L,
             savedPythonScripts = SavedPythonScriptCodec.decodeList(prefs[Keys.SAVED_PYTHON_SCRIPTS]),
-            userGeminiApiKey = prefs[Keys.USER_GEMINI_API_KEY] ?: ""
+            userGeminiApiKey = prefs[Keys.USER_GEMINI_API_KEY] ?: "",
+            memoryWeakPoints = PedagogyEngine.decodeWeakPoints(prefs[Keys.MEMORY_WEAK_POINTS]),
+            redTeamWriteups = PedagogyEngine.decodeWriteups(prefs[Keys.RED_TEAM_WRITEUPS]),
+            studyActiveDates = prefs[Keys.STUDY_ACTIVE_DATES] ?: emptySet(),
+            studyBestStreak = prefs[Keys.STUDY_BEST_STREAK] ?: 0,
+            memorySessionsCompleted = prefs[Keys.MEMORY_SESSIONS_COMPLETED] ?: 0
         )
     }
 
@@ -754,6 +769,152 @@ class CyberPreferencesRepository(private val context: Context) {
             val updated = SavedPythonScriptCodec.decodeList(prefs[Keys.SAVED_PYTHON_SCRIPTS])
                 .filterNot { it.id == scriptId }
             prefs[Keys.SAVED_PYTHON_SCRIPTS] = SavedPythonScriptCodec.encodeList(updated)
+        }
+    }
+
+    suspend fun recordWeakPoint(
+        item: MemoryWeakPointItem,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        context.cyberDataStore.edit { prefs ->
+            val list = PedagogyEngine.decodeWeakPoints(prefs[Keys.MEMORY_WEAK_POINTS]).toMutableList()
+            val idx = list.indexOfFirst { it.id == item.id }
+            if (idx >= 0) {
+                val prev = list[idx]
+                list[idx] = prev.copy(
+                    topic = item.topic,
+                    category = item.category,
+                    promptQuestion = item.promptQuestion,
+                    expectedAnswer = item.expectedAnswer,
+                    explanation = item.explanation,
+                    mistakeCount = prev.mistakeCount + 1,
+                    masteryStreak = 0,
+                    lastMissedAtMs = nowMs,
+                    nextReviewAtMs = nowMs,
+                    isUserMistake = true
+                )
+            } else {
+                list.add(
+                    0,
+                    item.copy(
+                        mistakeCount = item.mistakeCount.coerceAtLeast(1),
+                        masteryStreak = 0,
+                        lastMissedAtMs = nowMs,
+                        nextReviewAtMs = nowMs,
+                        isUserMistake = true
+                    )
+                )
+            }
+            val capped = list
+                .sortedWith(
+                    compareBy<MemoryWeakPointItem> { it.isMastered }
+                        .thenByDescending { it.lastMissedAtMs }
+                )
+                .take(40)
+            prefs[Keys.MEMORY_WEAK_POINTS] = PedagogyEngine.encodeWeakPoints(capped)
+        }
+    }
+
+    suspend fun applyMemoryReviewOutcome(
+        item: MemoryWeakPointItem,
+        remembered: Boolean,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        context.cyberDataStore.edit { prefs ->
+            val list = PedagogyEngine.decodeWeakPoints(prefs[Keys.MEMORY_WEAK_POINTS]).toMutableList()
+            val idx = list.indexOfFirst { it.id == item.id }
+            val updatedItem = PedagogyEngine.applyReviewOutcome(
+                item = if (idx >= 0) list[idx] else item,
+                remembered = remembered,
+                nowMs = nowMs
+            )
+            if (idx >= 0) {
+                list[idx] = updatedItem
+            } else {
+                list.add(0, updatedItem)
+            }
+            prefs[Keys.MEMORY_WEAK_POINTS] = PedagogyEngine.encodeWeakPoints(list.take(40))
+        }
+    }
+
+    suspend fun recordMemoryReviewSessionCompleted(
+        xpReward: Int = 40,
+        todayKey: String = PedagogyEngine.todayDateKey()
+    ) {
+        context.cyberDataStore.edit { prefs ->
+            prefs[Keys.MEMORY_SESSIONS_COMPLETED] = (prefs[Keys.MEMORY_SESSIONS_COMPLETED] ?: 0) + 1
+            prefs[Keys.XP_POINTS] = (prefs[Keys.XP_POINTS] ?: 0) + xpReward
+            val dates = (prefs[Keys.STUDY_ACTIVE_DATES] ?: emptySet()) + todayKey
+            prefs[Keys.STUDY_ACTIVE_DATES] = dates
+            val summary = PedagogyEngine.computeStudyStreak(
+                activeDates = dates,
+                savedBestStreak = prefs[Keys.STUDY_BEST_STREAK] ?: 0,
+                todayKey = todayKey
+            )
+            prefs[Keys.STUDY_BEST_STREAK] = summary.bestStreakDays
+        }
+    }
+
+    suspend fun saveRedTeamWriteup(
+        labTitle: String,
+        category: String,
+        findingsNote: String,
+        defenseTakeaway: String,
+        nowMs: Long = System.currentTimeMillis(),
+        todayKey: String = PedagogyEngine.todayDateKey(nowMs)
+    ): RedTeamWriteup {
+        val entry = RedTeamWriteup(
+            id = "wu_$nowMs",
+            labTitle = labTitle.trim().ifBlank { "Hallazgo de Laboratorio" },
+            category = category.trim().ifBlank { "Laboratorio" },
+            findingsNote = findingsNote.trim(),
+            defenseTakeaway = defenseTakeaway.trim(),
+            createdAtMs = nowMs
+        )
+        context.cyberDataStore.edit { prefs ->
+            val current = PedagogyEngine.decodeWriteups(prefs[Keys.RED_TEAM_WRITEUPS]).toMutableList()
+            current.add(0, entry)
+            prefs[Keys.RED_TEAM_WRITEUPS] = PedagogyEngine.encodeWriteups(current.take(50))
+
+            val awarded = prefs[Keys.AWARDED_XP_KEYS] ?: emptySet()
+            if ("writeup:first" !in awarded) {
+                prefs[Keys.AWARDED_XP_KEYS] = awarded + "writeup:first"
+                prefs[Keys.XP_POINTS] = (prefs[Keys.XP_POINTS] ?: 0) + 25
+            }
+
+            val dates = (prefs[Keys.STUDY_ACTIVE_DATES] ?: emptySet()) + todayKey
+            prefs[Keys.STUDY_ACTIVE_DATES] = dates
+            val summary = PedagogyEngine.computeStudyStreak(
+                activeDates = dates,
+                savedBestStreak = prefs[Keys.STUDY_BEST_STREAK] ?: 0,
+                todayKey = todayKey
+            )
+            prefs[Keys.STUDY_BEST_STREAK] = summary.bestStreakDays
+        }
+        return entry
+    }
+
+    suspend fun deleteRedTeamWriteup(writeupId: String) {
+        context.cyberDataStore.edit { prefs ->
+            val updated = PedagogyEngine.decodeWriteups(prefs[Keys.RED_TEAM_WRITEUPS])
+                .filterNot { it.id == writeupId }
+            prefs[Keys.RED_TEAM_WRITEUPS] = PedagogyEngine.encodeWriteups(updated)
+        }
+    }
+
+    suspend fun recordDailyStudyActivity(todayKey: String = PedagogyEngine.todayDateKey()) {
+        context.cyberDataStore.edit { prefs ->
+            val currentDates = prefs[Keys.STUDY_ACTIVE_DATES] ?: emptySet()
+            if (todayKey !in currentDates) {
+                val updatedDates = currentDates + todayKey
+                prefs[Keys.STUDY_ACTIVE_DATES] = updatedDates
+                val summary = PedagogyEngine.computeStudyStreak(
+                    activeDates = updatedDates,
+                    savedBestStreak = prefs[Keys.STUDY_BEST_STREAK] ?: 0,
+                    todayKey = todayKey
+                )
+                prefs[Keys.STUDY_BEST_STREAK] = summary.bestStreakDays
+            }
         }
     }
 

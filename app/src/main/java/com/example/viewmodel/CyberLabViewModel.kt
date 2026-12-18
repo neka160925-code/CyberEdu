@@ -31,17 +31,21 @@ import com.example.data.LanHostResult
 import com.example.data.LocalHttpResponse
 import com.example.data.LocalNetworkInfo
 import com.example.data.LocalVulnerableHttpServer
+import com.example.data.MemoryWeakPointItem
 import com.example.data.MobileAuditEngine
 import com.example.data.PacketInspectorRepository
+import com.example.data.PedagogyEngine
 import com.example.data.PentestCryptoAudit
 import com.example.data.PentestSandboxRepository
 import com.example.data.PentestTargetMachine
 import com.example.data.PersistedCyberState
 import com.example.data.PwnedPasswordCheckResult
 import com.example.data.RealNetworkAuditEngine
+import com.example.data.RedTeamWriteup
 import com.example.data.RouterGatewayAuditResult
 import com.example.data.SimulatedPacket
 import com.example.data.SimulatedTerminalEngine
+import com.example.data.StudyStreakSummary
 import com.example.data.SubnetCalculationResult
 import com.example.data.TcpPortScanResult
 import com.example.data.WakeOnLanResult
@@ -268,8 +272,19 @@ data class CyberLabUiState(
     val needsUnknownSourcesPermission: Boolean = false,
     val updateStatusMessage: String? = null,
     val persistedUpdateTag: String = "",
-    val persistedUpdateDownloadId: Long = 0L
+    val persistedUpdateDownloadId: Long = 0L,
+    val memoryWeakPoints: List<MemoryWeakPointItem> = emptyList(),
+    val redTeamWriteups: List<RedTeamWriteup> = emptyList(),
+    val studyActiveDates: Set<String> = emptySet(),
+    val studyBestStreak: Int = 0,
+    val memorySessionsCompleted: Int = 0
 ) {
+    val studyStreakSummary: StudyStreakSummary
+        get() = PedagogyEngine.computeStudyStreak(studyActiveDates, studyBestStreak)
+
+    val dueMemoryItemsCount: Int
+        get() = PedagogyEngine.countDueWeakPoints(memoryWeakPoints)
+
     val totalLessonsCount: Int
         get() = modules.sumOf { it.lessons.size }
 
@@ -452,7 +467,12 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                 persistedUpdateTag = saved.updateTrackingTag,
                 persistedUpdateDownloadId = saved.updateDownloadId,
                 savedPythonScripts = saved.savedPythonScripts,
-                userGeminiApiKey = saved.userGeminiApiKey
+                userGeminiApiKey = saved.userGeminiApiKey,
+                memoryWeakPoints = saved.memoryWeakPoints,
+                redTeamWriteups = saved.redTeamWriteups,
+                studyActiveDates = saved.studyActiveDates,
+                studyBestStreak = saved.studyBestStreak,
+                memorySessionsCompleted = saved.memorySessionsCompleted
             )
         }
 
@@ -652,6 +672,7 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
             }
             viewModelScope.launch {
                 val newlySolved = prefsRepo.markCtfSolved(ctfId, challenge.xpReward)
+                prefsRepo.recordDailyStudyActivity()
                 if (newlySolved) {
                     showXpNotice("+${challenge.xpReward} XP · ¡Bandera capturada: ${challenge.expectedFlag}!")
                 } else {
@@ -678,6 +699,7 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
         val today = DailyChallengeRepository.todayKey()
         viewModelScope.launch {
             val xp = prefsRepo.recordDailyChallengeResult(today, correctCount, speedBonusXp)
+            prefsRepo.recordDailyStudyActivity()
             if (xp > 0) {
                 showXpNotice("+$xp XP · Reto Diario completado ($correctCount/5 aciertos)")
             }
@@ -730,6 +752,7 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
             }
             viewModelScope.launch {
                 val newly = prefsRepo.markPentestFlagCaptured(targetId, xpReward)
+                prefsRepo.recordDailyStudyActivity()
                 if (newly) {
                     showXpNotice("+$xpReward XP · ¡Bandera Sandbox capturada! Completa la Ficha de Remediación.")
                 } else {
@@ -770,6 +793,7 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(levelZeroCompleted = true) }
         viewModelScope.launch {
             val newly = prefsRepo.markLevelZeroCompleted()
+            prefsRepo.recordDailyStudyActivity()
             if (newly) {
                 showXpNotice("+100 XP · ¡Nivel 0 completado! Ya dominas los fundamentos clave.")
             }
@@ -1295,6 +1319,20 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                 stepId = if (option.isStealthy) stepId else null,
                 noiseDelta = option.noiseDelta
             )
+            prefsRepo.recordDailyStudyActivity()
+            if (!option.isStealthy) {
+                prefsRepo.recordWeakPoint(
+                    MemoryWeakPointItem(
+                        id = "wp_ad_$stepId",
+                        topic = "Sigilo en Active Directory ($stepId)",
+                        category = "Red Team",
+                        promptQuestion = "¿Por qué la acción '${option.label}' dispara alertas rápidas en el SOC durante una auditoría de Active Directory?",
+                        expectedAnswer = "Genera alto volumen de eventos de autenticación/escaneo (+${option.noiseDelta}% ruido SOC); se debe priorizar enumeración pasiva o mínimo privilegio.",
+                        explanation = option.feedback,
+                        isUserMistake = true
+                    )
+                )
+            }
             if (newlySolved) {
                 showXpNotice("+75 XP · ¡Fase Active Directory superada con sigilo!")
             }
@@ -1304,6 +1342,7 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
     fun markC2ModuleCompleted(moduleId: String, label: String) {
         viewModelScope.launch {
             val newlyDone = prefsRepo.markC2ModuleCompleted(moduleId)
+            prefsRepo.recordDailyStudyActivity()
             if (newlyDone) {
                 showXpNotice("+50 XP · ¡Módulo '$label' completado!")
             }
@@ -1317,6 +1356,20 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                 missionId = if (isStealthy) mission.id else null,
                 noiseDelta = delta
             )
+            prefsRepo.recordDailyStudyActivity()
+            if (!isStealthy) {
+                prefsRepo.recordWeakPoint(
+                    MemoryWeakPointItem(
+                        id = "wp_mitre_${mission.id}",
+                        topic = "MITRE ${mission.tacticId}: ${mission.tacticName}",
+                        category = "Red Team",
+                        promptQuestion = "En la táctica MITRE ${mission.tacticId} (${mission.tacticName}), ¿qué opción controlada evita disparar una alerta inmediata del SOC?",
+                        expectedAnswer = mission.stealthyChoice,
+                        explanation = "Control Blue Team clave: ${mission.remediationControl}",
+                        isUserMistake = true
+                    )
+                )
+            }
             if (newlyDone) {
                 showXpNotice("+50 XP · ¡Táctica ${mission.tacticId} (${mission.tacticName}) completada!")
             }
@@ -1327,6 +1380,60 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             prefsRepo.resetSocNoiseLevel()
             showXpNotice("Medidor SOC calibrado a 0%. Listo para continuar con sigilo.")
+        }
+    }
+
+    // --- Spaced Repetition, Study Streak & Red Team Write-up Logbook ---
+    fun recordWeakPoint(item: MemoryWeakPointItem) {
+        viewModelScope.launch {
+            prefsRepo.recordWeakPoint(item)
+        }
+    }
+
+    fun submitMemoryFlashcardOutcome(item: MemoryWeakPointItem, remembered: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.applyMemoryReviewOutcome(item = item, remembered = remembered)
+        }
+    }
+
+    fun completeMemoryReviewSession(reviewedCount: Int, rememberedCount: Int) {
+        viewModelScope.launch {
+            val xp = if (reviewedCount > 0) 40 else 0
+            prefsRepo.recordMemoryReviewSessionCompleted(xpReward = xp)
+            if (xp > 0) {
+                showXpNotice("+$xp XP · Repaso Diario completado ($rememberedCount/$reviewedCount recordados)")
+            }
+        }
+    }
+
+    fun saveRedTeamWriteup(
+        labTitle: String,
+        category: String,
+        findingsNote: String,
+        defenseTakeaway: String
+    ) {
+        if (findingsNote.isBlank()) return
+        viewModelScope.launch {
+            val saved = prefsRepo.saveRedTeamWriteup(
+                labTitle = labTitle,
+                category = category,
+                findingsNote = findingsNote,
+                defenseTakeaway = defenseTakeaway
+            )
+            showXpNotice("Write-up '${saved.labTitle}' guardado en Mi Bitácora Red Team.")
+        }
+    }
+
+    fun deleteRedTeamWriteup(writeupId: String) {
+        viewModelScope.launch {
+            prefsRepo.deleteRedTeamWriteup(writeupId)
+            showXpNotice("Nota eliminada de tu Bitácora Red Team.")
+        }
+    }
+
+    fun recordStudyActivityToday() {
+        viewModelScope.launch {
+            prefsRepo.recordDailyStudyActivity()
         }
     }
 
@@ -1791,6 +1898,7 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
     fun recordLessonQuizPassed(lessonId: String) {
         viewModelScope.launch {
             val outcome = prefsRepo.markLessonQuizPassed(lessonId)
+            prefsRepo.recordDailyStudyActivity()
             when {
                 outcome.lessonJustCompleted -> showXpNotice("+${outcome.xpEarned} XP · ¡Clase completada al 100%!")
                 outcome.xpEarned > 0 -> showXpNotice("+${outcome.xpEarned} XP · ¡Evaluación aprobada! Completa el Lab en consola.")
@@ -1989,6 +2097,17 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
         if (!result.isError && trimmed.isNotEmpty() && trimmed.lowercase() != "help") {
             viewModelScope.launch {
                 prefsRepo.recordExecutedTerminalCommand(trimmed.lowercase())
+                prefsRepo.recordDailyStudyActivity()
+            }
+        } else if (result.isError && trimmed.isNotEmpty()) {
+            val expectedCmd = _uiState.value.activeLessonLab?.expectedCommand
+            viewModelScope.launch {
+                prefsRepo.recordWeakPoint(
+                    PedagogyEngine.inferWeakPointFromTerminalCommand(
+                        enteredCommand = trimmed,
+                        expectedCommand = expectedCmd
+                    )
+                )
             }
         }
         if (result.triggeredNetworkScan) {
@@ -2011,6 +2130,7 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                 }
                 viewModelScope.launch {
                     val outcome = prefsRepo.markLessonLabValidated(activeLab.lessonId)
+                    prefsRepo.recordDailyStudyActivity()
                     when {
                         outcome.lessonJustCompleted -> showXpNotice("+${outcome.xpEarned} XP · ¡Clase completada al 100%!")
                         outcome.xpEarned > 0 -> showXpNotice("+${outcome.xpEarned} XP · ${activeLab.validationRule.successMessage}")
@@ -2197,6 +2317,20 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                 pythonOutput = "${prefix}[Error Python]\n$error"
             )
         }
+        val cleanSnippet = error.lineSequence().firstOrNull { it.isNotBlank() }?.take(90) ?: "Error de sintaxis o ejecución"
+        viewModelScope.launch {
+            prefsRepo.recordWeakPoint(
+                MemoryWeakPointItem(
+                    id = "wp_python_debug",
+                    topic = "Depuración Python: Sintaxis y módulos",
+                    category = "Python Defensivo",
+                    promptQuestion = "Apareció un error en Python ('$cleanSnippet'). ¿Qué 3 cosas debes revisar primero al depurar un script de seguridad?",
+                    expectedAnswer = "1) Indentación de 4 espacios y dos puntos (:), 2) Nombres exactos de variables e imports, 3) Tipos de datos (str vs int/bytes).",
+                    explanation = "En Python, los errores más comunes son SyntaxError, IndentationError, NameError y TypeError al mezclar texto con bytes.",
+                    isUserMistake = true
+                )
+            )
+        }
     }
 
     fun onPythonFinished() {
@@ -2252,6 +2386,9 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
         }
 
         if (!hasError) {
+            viewModelScope.launch {
+                prefsRepo.recordDailyStudyActivity()
+            }
             com.example.data.RedTeamPythonLabsRepository.getLabs().forEach { rtLab ->
                 if (finalOutput.contains(rtLab.expectedOutputMarker)) {
                     viewModelScope.launch {

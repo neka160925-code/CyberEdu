@@ -92,6 +92,7 @@ import com.example.ui.theme.CyberSurface
 import com.example.ui.theme.CyberSurfaceElevated
 import com.example.ui.theme.CyberTextPrimary
 import com.example.ui.theme.CyberTextSecondary
+import com.example.ui.components.SaveWriteupButton
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.viewmodel.RealAuditLabState
 
@@ -130,7 +131,8 @@ fun RealAuditLabScreen(
     onCheckPasswordPwned: (String) -> Unit = {},
     onRunMobileAppsAudit: () -> Unit = {},
     onOpenApkAnalysisLab: () -> Unit = {},
-    onAskMentor: (String) -> Unit = {}
+    onAskMentor: (String) -> Unit = {},
+    onSaveWriteup: (title: String, category: String, findings: String, defense: String) -> Unit = { _, _, _, _ -> }
 ) {
     // 0=Mi Wi-Fi, 1=Router, 2=Puertos TCP, 3=Blanco 8085, 4=Web/SSL, 5=DNS DoH, 6=Checklist 5P, 7=Navaja Suiza, 8=Apps y Permisos
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -213,6 +215,28 @@ fun RealAuditLabScreen(
                             )
                         }
                     }
+                }
+
+                item(key = "real_audit_logbook_action") {
+                    val tabName = when (selectedTab) {
+                        0 -> "Auditoría Mi Wi-Fi"
+                        1 -> "Auditoría de Router"
+                        2 -> "Escaneo de Puertos TCP"
+                        3 -> "Blanco Local 127.0.0.1:8085"
+                        4 -> "Auditoría Web / SSL"
+                        5 -> "Consultas DNS DoH"
+                        6 -> "Checklist 5 Pasos"
+                        7 -> "Navaja Suiza de Campo"
+                        else -> "Auditoría de Apps y Permisos"
+                    }
+                    SaveWriteupButton(
+                        labTitle = "Laboratorio Real · $tabName",
+                        category = "Laboratorio Real",
+                        onSaveWriteup = onSaveWriteup,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = "📓 Anotar hallazgo en Mi Bitácora Red Team",
+                        testTag = "real_audit_save_writeup_button"
+                    )
                 }
 
                 item {

@@ -72,6 +72,10 @@ import com.example.ui.theme.CyberGreen
 import com.example.ui.theme.CyberGreenContainer
 import com.example.ui.theme.CyberRed
 import com.example.ui.theme.CyberRedContainer
+import com.example.ai.SocraticChallengeContext
+import com.example.data.MemoryWeakPointItem
+import com.example.ui.components.SaveWriteupButton
+import com.example.ui.components.SocraticTutorButton
 import com.example.ui.theme.CyberSurface
 import com.example.ui.theme.CyberSurfaceElevated
 import com.example.ui.theme.CyberTextPrimary
@@ -90,7 +94,11 @@ fun RedTeamOpsScreen(
     onApplyMitreChoice: (MitreTacticMission, Boolean) -> Unit,
     onResetSocNoise: () -> Unit,
     onBack: () -> Unit,
-    onAskMentor: (String) -> Unit
+    onAskMentor: (String) -> Unit,
+    userGeminiApiKey: String = "",
+    onOpenProfileSettings: () -> Unit = {},
+    onLogWeakPoint: (MemoryWeakPointItem) -> Unit = {},
+    onSaveWriteup: (title: String, category: String, findings: String, defense: String) -> Unit = { _, _, _, _ -> }
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0=AD, 1=C2/Linux/WAF, 2=MITRE&Reporte
     val isSocLockedOut = socNoiseLevel >= RedTeamOpsRepository.MAX_SOC_NOISE
@@ -149,6 +157,42 @@ fun RedTeamOpsScreen(
                         isLockedOut = isSocLockedOut,
                         onResetNoise = onResetSocNoise
                     )
+                }
+
+                item(key = "red_team_pedagogy_bar") {
+                    val activeTabDomainTitle = when (selectedTab) {
+                        0 -> "Active Directory (Sigilo y Enumeración)"
+                        1 -> "C2, Persistencia Linux y WAF"
+                        else -> "Matriz MITRE ATT&CK"
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SocraticTutorButton(
+                            context = SocraticChallengeContext(
+                                challengeId = "redteam_tab_$selectedTab",
+                                domain = "Red Team",
+                                title = activeTabDomainTitle,
+                                goal = "Elegir técnicas discretas (bajo ruido SOC) y comprender su control Blue Team asociado.",
+                                userAttempt = "Ruido SOC actual: $socNoiseLevel%"
+                            ),
+                            apiKey = userGeminiApiKey,
+                            onOpenSettings = onOpenProfileSettings,
+                            onWeakPointLogged = onLogWeakPoint,
+                            modifier = Modifier.weight(1f),
+                            label = "🧠 Pista del Tutor IA",
+                            testTag = "red_team_socratic_hint_button"
+                        )
+                        SaveWriteupButton(
+                            labTitle = "Operación Red Team · $activeTabDomainTitle",
+                            category = "Red Team",
+                            onSaveWriteup = onSaveWriteup,
+                            modifier = Modifier.weight(1f),
+                            label = "📓 Bitácora",
+                            testTag = "red_team_save_writeup_button"
+                        )
+                    }
                 }
 
                 item(key = "red_team_tabs") {
@@ -213,6 +257,9 @@ fun RedTeamOpsScreen(
                                 mission = mission,
                                 isCompleted = mission.id in mitreCompletedIds,
                                 isSocLockedOut = isSocLockedOut,
+                                userGeminiApiKey = userGeminiApiKey,
+                                onOpenProfileSettings = onOpenProfileSettings,
+                                onLogWeakPoint = onLogWeakPoint,
                                 onChoose = { isStealthy -> onApplyMitreChoice(mission, isStealthy) },
                                 onAskMentor = onAskMentor
                             )
@@ -223,7 +270,8 @@ fun RedTeamOpsScreen(
                                 c2Count = c2CompletedIds.size,
                                 mitreMissions = mitreMissions,
                                 mitreCompletedIds = mitreCompletedIds,
-                                socNoiseLevel = socNoiseLevel
+                                socNoiseLevel = socNoiseLevel,
+                                onSaveWriteup = onSaveWriteup
                             )
                         }
                     }
@@ -382,6 +430,9 @@ private fun MitreMissionCard(
     mission: MitreTacticMission,
     isCompleted: Boolean,
     isSocLockedOut: Boolean,
+    userGeminiApiKey: String,
+    onOpenProfileSettings: () -> Unit,
+    onLogWeakPoint: (MemoryWeakPointItem) -> Unit,
     onChoose: (isStealthy: Boolean) -> Unit,
     onAskMentor: (String) -> Unit
 ) {
@@ -458,18 +509,42 @@ private fun MitreMissionCard(
         }
 
         Spacer(modifier = Modifier.height(6.dp))
-        OutlinedButton(
-            onClick = {
-                onAskMentor("Explícame la táctica MITRE ATT&CK ${mission.tacticId} (${mission.tacticName}) y cómo un equipo Blue Team la detecta y mitiga.")
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .testTag("mitre_mentor_${mission.id}")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Mentor Ético", tint = CyberAmber, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Mentor Ético (${mission.tacticId})", color = CyberAmber)
+            SocraticTutorButton(
+                context = SocraticChallengeContext(
+                    challengeId = "mitre_${mission.id}",
+                    domain = "Red Team",
+                    title = "${mission.tacticId} · ${mission.tacticName}",
+                    goal = mission.scenarioPrompt,
+                    fallbackHints = listOf(
+                        "Nivel 1 (Concepto): En '${mission.tacticName}', pregúntate qué acción genera menos registros sospechosos en el SIEM/EDR.",
+                        "Nivel 2 (Estructura): Compara el ruido de ambas opciones; evita técnicas masivas o cambios bruscos de configuración.",
+                        "Nivel 3 (Paso a paso): Selecciona la opción de bajo perfil y revisa el control defensivo Blue Team: ${mission.remediationControl}"
+                    )
+                ),
+                apiKey = userGeminiApiKey,
+                onOpenSettings = onOpenProfileSettings,
+                onWeakPointLogged = onLogWeakPoint,
+                modifier = Modifier.weight(1f),
+                label = "🧠 Pista IA",
+                testTag = "mitre_socratic_${mission.id}"
+            )
+            OutlinedButton(
+                onClick = {
+                    onAskMentor("Explícame la táctica MITRE ATT&CK ${mission.tacticId} (${mission.tacticName}) y cómo un equipo Blue Team la detecta y mitiga.")
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .testTag("mitre_mentor_${mission.id}")
+            ) {
+                Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Mentor Ético", tint = CyberAmber, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Mentor", color = CyberAmber)
+            }
         }
     }
 }
@@ -480,7 +555,8 @@ private fun FinalRedTeamReportCard(
     c2Count: Int,
     mitreMissions: List<MitreTacticMission>,
     mitreCompletedIds: Set<String>,
-    socNoiseLevel: Int
+    socNoiseLevel: Int,
+    onSaveWriteup: (title: String, category: String, findings: String, defense: String) -> Unit
 ) {
     val allMitreDone = mitreCompletedIds.size >= mitreMissions.size
     CyberCard(borderColor = if (allMitreDone && adCount >= 4) CyberGreen else CyberAmber.copy(alpha = 0.65f)) {
@@ -522,5 +598,14 @@ private fun FinalRedTeamReportCard(
                 color = CyberTextSecondary
             )
         }
+        Spacer(modifier = Modifier.height(10.dp))
+        SaveWriteupButton(
+            labTitle = "Reporte Final Red Team (AD $adCount/4 · MITRE ${mitreCompletedIds.size}/${mitreMissions.size})",
+            category = "Red Team",
+            onSaveWriteup = onSaveWriteup,
+            modifier = Modifier.fillMaxWidth(),
+            label = "📓 Guardar Write-up en Mi Bitácora",
+            testTag = "red_team_report_save_writeup_button"
+        )
     }
 }

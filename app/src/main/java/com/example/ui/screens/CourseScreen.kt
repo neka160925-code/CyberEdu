@@ -128,6 +128,8 @@ fun CourseScreen(
     onToggleFreeExploration: (Boolean) -> Unit,
     onOpenProfileSettings: () -> Unit,
     onDismissUpdateBanner: () -> Unit,
+    onOpenSpacedRepetition: () -> Unit = {},
+    onOpenRedTeamLogbook: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showAllBadgesModal by rememberSaveable { mutableStateOf(false) }
@@ -222,6 +224,15 @@ fun CourseScreen(
                     nextStep = nextStep,
                     onContinueClick = { launchRecommendedStep(nextStep) },
                     onOpenProfileSettings = onOpenProfileSettings
+                )
+            }
+
+            // 1b. Daily 2-min Spaced Repetition + Red Team Write-up Logbook Hub
+            item(key = "pedagogy_daily_tools") {
+                DailyPedagogyHubSection(
+                    uiState = uiState,
+                    onOpenSpacedRepetition = onOpenSpacedRepetition,
+                    onOpenRedTeamLogbook = onOpenRedTeamLogbook
                 )
             }
 
@@ -603,6 +614,16 @@ private fun LearningPathProgressHeader(
                 accentColor = CyberAmber,
                 containerColor = CyberAmberContainer
             )
+            val streak = uiState.studyStreakSummary
+            StatusBadge(
+                text = if (streak.currentStreakDays > 0) {
+                    "🔥 Racha: ${streak.currentStreakDays} ${if (streak.currentStreakDays == 1) "día" else "días"}"
+                } else {
+                    "🔥 Racha: 0 días"
+                },
+                accentColor = CyberAmber,
+                containerColor = CyberAmberContainer
+            )
             StatusBadge(
                 text = "$completedSteps/$totalSteps ($percentText)",
                 accentColor = CyberCyan,
@@ -672,6 +693,111 @@ private fun LearningPathProgressHeader(
             color = CyberGreen,
             trackColor = CyberBorder
         )
+    }
+}
+
+@Composable
+private fun DailyPedagogyHubSection(
+    uiState: CyberLabUiState,
+    onOpenSpacedRepetition: () -> Unit,
+    onOpenRedTeamLogbook: () -> Unit
+) {
+    val dueCount = uiState.dueMemoryItemsCount
+    val reviewSubtitle = when {
+        dueCount > 0 -> "$dueCount ${if (dueCount == 1) "tema por reforzar" else "temas por reforzar"} hoy"
+        uiState.memoryWeakPoints.isNotEmpty() -> "Al día · Repasa 6 tarjetas clave"
+        else -> "6 tarjetas interactivas listas"
+    }
+    val writeupsCount = uiState.redTeamWriteups.size
+    val logbookSubtitle = when (writeupsCount) {
+        0 -> "Anota tus hallazgos con tus palabras"
+        1 -> "1 write-up guardado en DataStore"
+        else -> "$writeupsCount write-ups guardados"
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(
+            onClick = onOpenSpacedRepetition,
+            modifier = Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .testTag("open_spaced_repetition_button"),
+            shape = RoundedCornerShape(14.dp),
+            color = CyberSurface,
+            border = BorderStroke(
+                1.dp,
+                if (dueCount > 0) CyberAmber.copy(alpha = 0.7f) else CyberCyan.copy(alpha = 0.55f)
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "🔁 Repaso Diario (2 min)",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (dueCount > 0) CyberAmber else CyberCyan
+                    )
+                    Text(
+                        text = reviewSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CyberTextSecondary
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Abrir Repaso Diario de 2 minutos",
+                    tint = if (dueCount > 0) CyberAmber else CyberCyan
+                )
+            }
+        }
+
+        Surface(
+            onClick = onOpenRedTeamLogbook,
+            modifier = Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .testTag("open_red_team_logbook_button"),
+            shape = RoundedCornerShape(14.dp),
+            color = CyberSurface,
+            border = BorderStroke(1.dp, CyberGreen.copy(alpha = 0.45f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "📓 Mi Bitácora Red Team",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = CyberGreen
+                    )
+                    Text(
+                        text = logbookSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CyberTextSecondary
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Abrir Mi Bitácora Red Team",
+                    tint = CyberGreen
+                )
+            }
+        }
     }
 }
 

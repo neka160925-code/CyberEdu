@@ -95,14 +95,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
+import com.example.ai.SocraticChallengeContext
 import com.example.data.BeginnerAcademyRepository
 import com.example.data.CommandAnatomyEngine
 import com.example.data.FriendlyCommandDiagnostic
 import com.example.data.GuidedStepItem
+import com.example.data.MemoryWeakPointItem
 import com.example.data.TermuxBridge
 import com.example.model.ActiveCtfMission
 import com.example.model.ActiveLessonLab
 import com.example.model.PracticeTarget
+import com.example.ui.components.SaveWriteupButton
+import com.example.ui.components.SocraticTutorButton
 import com.example.model.PythonTemplate
 import com.example.model.SavedPythonScript
 import com.example.ui.components.CommandAnatomyBreakdown
@@ -255,6 +259,8 @@ fun ConsoleScreen(
     onLoadSavedPythonScript: (SavedPythonScript) -> Unit = {},
     onDeleteSavedPythonScript: (String) -> Unit = {},
     onOpenProfileSettings: () -> Unit = {},
+    onLogWeakPoint: (MemoryWeakPointItem) -> Unit = {},
+    onSaveWriteup: (title: String, category: String, findings: String, defense: String) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
@@ -435,6 +441,9 @@ fun ConsoleScreen(
                     onConsumePendingCommand = onConsumePendingTerminalCommand,
                     onAskMentorHelp = onAskMentorHelp,
                     onRunInTermux = launchInTermux,
+                    onOpenProfileSettings = onOpenProfileSettings,
+                    onLogWeakPoint = onLogWeakPoint,
+                    onSaveWriteup = onSaveWriteup,
                     modifier = Modifier.weight(1f)
                 )
                 ConsoleMode.PYTHON -> PythonRunnerPane(
@@ -471,6 +480,8 @@ fun ConsoleScreen(
                     onLoadSavedScript = onLoadSavedPythonScript,
                     onDeleteSavedScript = onDeleteSavedPythonScript,
                     onOpenProfileSettings = onOpenProfileSettings,
+                    onLogWeakPoint = onLogWeakPoint,
+                    onSaveWriteup = onSaveWriteup,
                     modifier = Modifier.weight(1f)
                 )
                 ConsoleMode.GUIDE -> CheatSheetScreen(
@@ -727,6 +738,9 @@ private fun SimulatedTerminalPane(
     onConsumePendingCommand: () -> Unit,
     onAskMentorHelp: (String) -> Unit,
     onRunInTermux: (String) -> Unit,
+    onOpenProfileSettings: () -> Unit,
+    onLogWeakPoint: (MemoryWeakPointItem) -> Unit,
+    onSaveWriteup: (title: String, category: String, findings: String, defense: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var commandFieldValue by remember { mutableStateOf(TextFieldValue("")) }
@@ -1011,6 +1025,43 @@ private fun SimulatedTerminalPane(
             label = "▶ Ejecutar en Termux Real (${termuxReadyCommand.take(26)})",
             testTag = "terminal_run_in_termux_button"
         )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        val activeLabTitle = uiState.activeLessonLab?.lessonTitle ?: "Práctica Terminal Linux"
+        val activeLabGoal = uiState.activeLessonLab?.objective
+            ?: "Auditar la red CasaLab_WiFi 192.168.1.0/24 con comandos éticos de Linux."
+        val lastCmdAttempt = commandFieldValue.text.trim().ifBlank {
+            uiState.terminalHistory.lastOrNull()?.command.orEmpty()
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SocraticTutorButton(
+                context = SocraticChallengeContext(
+                    challengeId = uiState.activeLessonLab?.lessonId ?: "linux_terminal_general",
+                    domain = "Linux",
+                    title = activeLabTitle,
+                    goal = activeLabGoal,
+                    userAttempt = lastCmdAttempt
+                ),
+                apiKey = uiState.userGeminiApiKey,
+                onOpenSettings = onOpenProfileSettings,
+                onWeakPointLogged = onLogWeakPoint,
+                modifier = Modifier.weight(1f),
+                label = "🧠 Pista IA",
+                testTag = "terminal_socratic_hint_button"
+            )
+            SaveWriteupButton(
+                labTitle = activeLabTitle,
+                category = "Linux",
+                onSaveWriteup = onSaveWriteup,
+                modifier = Modifier.weight(1f),
+                label = "📓 Bitácora",
+                testTag = "terminal_save_writeup_button"
+            )
+        }
     }
 }
 
@@ -1030,6 +1081,8 @@ private fun PythonRunnerPane(
     onLoadSavedScript: (SavedPythonScript) -> Unit,
     onDeleteSavedScript: (String) -> Unit,
     onOpenProfileSettings: () -> Unit,
+    onLogWeakPoint: (MemoryWeakPointItem) -> Unit,
+    onSaveWriteup: (title: String, category: String, findings: String, defense: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var codeFieldValue by remember { mutableStateOf(TextFieldValue(uiState.pythonCode)) }
@@ -1215,6 +1268,43 @@ private fun PythonRunnerPane(
             label = "▶ Ejecutar en Termux Real (python3)",
             testTag = "python_run_in_termux_button"
         )
+
+        val pyTitle = uiState.activeCtfMission?.title
+            ?: uiState.activeLessonLab?.lessonTitle
+            ?: uiState.activePythonScriptTitle
+        val pyGoal = uiState.activeLessonLab?.objective
+            ?: uiState.activeCtfMission?.let { "Resolver el reto CTF Python '${it.title}' sin errores." }
+            ?: "Escribir y depurar el script defensivo '${uiState.activePythonScriptTitle}' en Python 3."
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SocraticTutorButton(
+                context = SocraticChallengeContext(
+                    challengeId = uiState.activeCtfMission?.ctfId
+                        ?: uiState.activeLessonLab?.lessonId
+                        ?: "python_${uiState.activePythonScriptTitle}",
+                    domain = "Python",
+                    title = pyTitle,
+                    goal = pyGoal,
+                    userAttempt = uiState.pythonCode.take(260)
+                ),
+                apiKey = uiState.userGeminiApiKey,
+                onOpenSettings = onOpenProfileSettings,
+                onWeakPointLogged = onLogWeakPoint,
+                modifier = Modifier.weight(1f),
+                label = "🧠 Pista IA",
+                testTag = "python_socratic_hint_button"
+            )
+            SaveWriteupButton(
+                labTitle = pyTitle,
+                category = "Python",
+                onSaveWriteup = onSaveWriteup,
+                modifier = Modifier.weight(1f),
+                label = "📓 Bitácora",
+                testTag = "python_save_writeup_button"
+            )
+        }
 
         Surface(
             modifier = Modifier
