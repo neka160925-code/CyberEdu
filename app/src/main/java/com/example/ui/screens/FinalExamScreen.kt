@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -103,6 +105,7 @@ fun FinalExamScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = CyberBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -139,7 +142,8 @@ fun FinalExamScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(CyberBackground),
+                .background(CyberBackground)
+                .imePadding(),
             contentAlignment = Alignment.TopCenter
         ) {
             if (!uiState.allModulesCompleted && !uiState.hasEarnedDiploma) {
@@ -180,7 +184,7 @@ fun FinalExamScreen(
                     modifier = Modifier
                         .widthIn(max = 760.dp)
                         .fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 80.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     item {
@@ -449,7 +453,7 @@ private fun DiplomaEarnedView(
         modifier = Modifier
             .widthIn(max = 700.dp)
             .fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 80.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {

@@ -8,12 +8,17 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,12 +63,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import com.example.R
 import com.example.model.MentorMessage
 import com.example.ui.components.CyberCard
@@ -86,6 +95,7 @@ import com.example.viewmodel.ChallengeUiState
 import com.example.viewmodel.CyberLabUiState
 import com.example.viewmodel.MentorRequestState
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MentorScreen(
     uiState: CyberLabUiState,
@@ -100,8 +110,11 @@ fun MentorScreen(
     var inputText by remember { mutableStateOf("") }
     var challengeAnswer by remember { mutableStateOf("") }
     var showHint by remember { mutableStateOf(false) }
+    var isInputFocused by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
     val isBusy = uiState.mentorState is MentorRequestState.Loading ||
         uiState.mentorState is MentorRequestState.Streaming
 
@@ -114,14 +127,23 @@ fun MentorScreen(
 
     LaunchedEffect(uiState.mentorMessages.size, uiState.mentorMessages.lastOrNull()?.text) {
         if (uiState.mentorMessages.isNotEmpty()) {
-            listState.animateScrollToItem(uiState.mentorMessages.lastIndex)
+            listState.animateScrollToItem(uiState.mentorMessages.size)
+        }
+    }
+
+    LaunchedEffect(isInputFocused, imeBottomPx) {
+        if ((isInputFocused || imeBottomPx > 0) && uiState.mentorMessages.isNotEmpty()) {
+            listState.scrollToItem(uiState.mentorMessages.size)
+            delay(100)
+            listState.animateScrollToItem(uiState.mentorMessages.size)
         }
     }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(CyberBackground),
+            .background(CyberBackground)
+            .imePadding(),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -167,16 +189,22 @@ fun MentorScreen(
                         Button(
                             onClick = { onGenerateChallenge("Python o Seguridad Defensiva") },
                             enabled = uiState.challengeState !is ChallengeUiState.Generating,
-                            modifier = Modifier.testTag("generate_challenge_button"),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("generate_challenge_button"),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = CyberGreen,
                                 contentColor = CyberBackground
                             ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                         ) {
                             Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Generar Reto Nuevo", style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                text = "Reto Nuevo",
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                textAlign = TextAlign.Center
+                            )
                         }
 
                         IconButton(
@@ -240,7 +268,7 @@ fun MentorScreen(
                                         StatusBadge(ch.category, CyberCyan, CyberCyanContainer)
                                         StatusBadge("+${ch.xpReward} XP", CyberAmber, CyberAmberContainer)
                                     }
-                                    IconButton(onClick = onDismissChallenge, modifier = Modifier.size(28.dp)) {
+                                    IconButton(onClick = onDismissChallenge) {
                                         Icon(Icons.Default.Close, contentDescription = "Cerrar reto", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                     }
                                 }
@@ -251,16 +279,29 @@ fun MentorScreen(
                                 Text(ch.prompt, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground)
 
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     TextButton(onClick = { showHint = !showHint }) {
                                         Icon(Icons.Default.Lightbulb, contentDescription = null, tint = CyberAmber, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text(if (showHint) "Ocultar pista" else "Ver pista", color = CyberAmber)
+                                        Text(
+                                            text = if (showHint) "Ocultar pista" else "Ver pista",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                            textAlign = TextAlign.Center,
+                                            color = CyberAmber
+                                        )
                                     }
                                     TextButton(onClick = { challengeAnswer = uiState.pythonCode }) {
                                         Icon(Icons.Default.Code, contentDescription = null, tint = CyberCyan, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Pegar mi Python", color = CyberCyan)
+                                        Text(
+                                            text = "Pegar mi Python",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                            textAlign = TextAlign.Center,
+                                            color = CyberCyan
+                                        )
                                     }
                                 }
                                 if (showHint) {
@@ -288,28 +329,34 @@ fun MentorScreen(
                                 )
 
                                 Spacer(modifier = Modifier.height(8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     Button(
                                         onClick = { onSubmitChallengeAnswer(challengeAnswer) },
                                         enabled = challengeAnswer.isNotBlank() && !chState.isEvaluating,
-                                        modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("validate_challenge_button"),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                        modifier = Modifier.minimumInteractiveComponentSize().testTag("validate_challenge_button"),
                                         colors = ButtonDefaults.buttonColors(containerColor = CyberCyan, contentColor = CyberBackground)
                                     ) {
                                         if (chState.isEvaluating) {
                                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = CyberBackground)
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Validando...")
+                                            Text("Validando...", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), textAlign = TextAlign.Center)
                                         } else {
                                             Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Validar con IA")
+                                            Text("Validar con IA", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), textAlign = TextAlign.Center)
                                         }
                                     }
                                     OutlinedButton(
                                         onClick = { onGenerateChallenge("Python o Seguridad Defensiva") },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                         modifier = Modifier.minimumInteractiveComponentSize()
                                     ) {
-                                        Text("Otro reto", color = CyberGreen)
+                                        Text("Otro reto", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), textAlign = TextAlign.Center, color = CyberGreen)
                                     }
                                 }
 
@@ -394,6 +441,9 @@ fun MentorScreen(
                 items(uiState.mentorMessages, key = { it.id }) { msg ->
                     MentorBubble(message = msg)
                 }
+                item(key = "mentor_bottom_anchor") {
+                    Spacer(modifier = Modifier.height(1.dp))
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -428,6 +478,7 @@ fun MentorScreen(
                         cursorBrush = SolidColor(CyberCyan),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onFocusChanged { isInputFocused = it.isFocused }
                             .testTag("mentor_message_input")
                     )
                 }

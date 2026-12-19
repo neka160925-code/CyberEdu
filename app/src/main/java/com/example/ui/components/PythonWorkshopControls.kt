@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,8 +47,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.model.PythonTemplate
 import com.example.model.SavedPythonScript
 import com.example.ui.theme.CyberAmber
@@ -286,6 +289,7 @@ fun PythonAiGeneratorCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         OutlinedButton(
                             onClick = onOpenSettings,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("python_ai_open_settings_button"),
@@ -298,7 +302,12 @@ fun PythonAiGeneratorCard(
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Ajustes", color = CyberAmber, style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                text = "Ajustes",
+                                color = CyberAmber,
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                textAlign = TextAlign.Center
+                            )
                         }
                     }
                 }
@@ -361,6 +370,7 @@ fun PythonAiGeneratorCard(
             Button(
                 onClick = { onGenerate(null) },
                 enabled = !isGenerating && prompt.trim().length >= 6,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
@@ -379,7 +389,11 @@ fun PythonAiGeneratorCard(
                         color = CyberBackground
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Generando script ético...", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Generando script ético...",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                        textAlign = TextAlign.Center
+                    )
                 } else {
                     Icon(
                         imageVector = Icons.Default.AutoAwesome,
@@ -387,7 +401,11 @@ fun PythonAiGeneratorCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Generar Código con Gemini", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Generar Código con Gemini",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
 
@@ -488,6 +506,7 @@ fun PythonSavedScriptsCard(
                 )
                 Button(
                     onClick = { onSaveCurrentScript(titleInput) },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("python_save_script_button"),
@@ -502,7 +521,11 @@ fun PythonSavedScriptsCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Guardar", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Guardar",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
 
@@ -552,12 +575,18 @@ fun PythonSavedScriptsCard(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     OutlinedButton(
                                         onClick = { onLoadScript(script) },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
                                             .testTag("saved_script_load_${script.id}"),
                                         border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.6f))
                                     ) {
-                                        Text("Cargar", color = CyberCyan, style = MaterialTheme.typography.labelSmall)
+                                        Text(
+                                            text = "Cargar",
+                                            color = CyberCyan,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                            textAlign = TextAlign.Center
+                                        )
                                     }
                                     IconButton(
                                         onClick = { onDeleteScript(script.id) },

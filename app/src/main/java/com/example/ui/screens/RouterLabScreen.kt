@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,7 +73,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.DeviceKind
 import com.example.model.LabMission
@@ -95,6 +98,7 @@ import com.example.ui.theme.CyberSurface
 import com.example.ui.theme.CyberSurfaceElevated
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RouterLabScreen(
     labState: RouterLabState,
@@ -116,7 +120,8 @@ fun RouterLabScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(CyberBackground),
+            .background(CyberBackground)
+            .imePadding(),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -217,13 +222,17 @@ fun RouterLabScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Button(
                                 onClick = onScanNetwork,
                                 modifier = Modifier
-                                    .weight(1f)
                                     .minimumInteractiveComponentSize()
                                     .testTag("scan_network_button"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = CyberGreen,
                                     contentColor = CyberBackground
@@ -231,19 +240,28 @@ fun RouterLabScreen(
                             ) {
                                 Icon(Icons.Default.Radar, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Escanear Red")
+                                Text(
+                                    text = "Escanear Red",
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center
+                                )
                             }
                             OutlinedButton(
                                 onClick = { onInspectInTerminal("nmap 192.168.1.0/24") },
                                 modifier = Modifier
-                                    .weight(1f)
                                     .minimumInteractiveComponentSize()
                                     .testTag("open_nmap_terminal_button"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 border = BorderStroke(1.dp, CyberCyan)
                             ) {
                                 Icon(Icons.Default.Terminal, contentDescription = null, tint = CyberCyan, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Ir a Terminal", color = CyberCyan)
+                                Text(
+                                    text = "Ir a Terminal",
+                                    color = CyberCyan,
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center
+                                )
                             }
                         }
                     }
@@ -894,26 +912,35 @@ private fun VirtualDeviceCard(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             OutlinedButton(
                 onClick = onInspectNmap,
                 modifier = Modifier
-                    .weight(1f)
                     .minimumInteractiveComponentSize()
                     .testTag("nmap_device_${device.id}"),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.5f))
             ) {
                 Icon(Icons.Default.Terminal, contentDescription = null, tint = CyberCyan, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Nmap -sV", color = CyberCyan)
+                Text(
+                    text = "Nmap -sV",
+                    color = CyberCyan,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
             }
             if (device.kind != DeviceKind.ROUTER) {
                 Button(
                     onClick = onToggleBlock,
                     modifier = Modifier
-                        .weight(1f)
                         .minimumInteractiveComponentSize()
                         .testTag("block_device_${device.id}"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (device.isBlocked) CyberCyanContainer else CyberRedContainer,
                         contentColor = if (device.isBlocked) CyberCyan else CyberRed
@@ -926,7 +953,11 @@ private fun VirtualDeviceCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (device.isBlocked) "Desbloquear" else "Bloquear IP")
+                    Text(
+                        text = if (device.isBlocked) "Desbloquear" else "Bloquear IP",
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }

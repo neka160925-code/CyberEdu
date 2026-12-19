@@ -4,9 +4,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,7 +49,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.AnalogyConcept
 import com.example.data.BeginnerAcademyRepository
 import com.example.data.LevelZeroMiniQuiz
@@ -90,6 +95,7 @@ fun LevelZeroScreen(
 
     Scaffold(
         containerColor = CyberBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -132,7 +138,7 @@ fun LevelZeroScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 700.dp),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 80.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
@@ -287,6 +293,7 @@ fun LevelZeroScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AnalogyConceptCard(
     index: Int,
@@ -367,16 +374,17 @@ private fun AnalogyConceptCard(
             )
         }
         Spacer(modifier = Modifier.height(10.dp))
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Button(
                 onClick = onToggleUnderstood,
                 modifier = Modifier
-                    .weight(1.2f)
-                    .height(48.dp)
+                    .minimumInteractiveComponentSize()
                     .testTag("level_zero_understood_${concept.id}"),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isUnderstood) CyberGreenContainer else CyberGreen,
                     contentColor = if (isUnderstood) CyberGreen else CyberBackground
@@ -388,14 +396,19 @@ private fun AnalogyConceptCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(if (isUnderstood) "Entendido" else "Lo entendí", fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (isUnderstood) "Entendido" else "Lo entendí",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
             }
             OutlinedButton(
                 onClick = onAskMentor,
                 modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("level_zero_mentor_${concept.id}")
+                    .minimumInteractiveComponentSize()
+                    .testTag("level_zero_mentor_${concept.id}"),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.HelpOutline,
@@ -403,7 +416,11 @@ private fun AnalogyConceptCard(
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Más fácil")
+                Text(
+                    text = "Más fácil",
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }

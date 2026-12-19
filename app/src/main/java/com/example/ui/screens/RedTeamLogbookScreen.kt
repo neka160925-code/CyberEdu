@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,7 +54,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.RedTeamWriteup
 import com.example.data.StudyStreakSummary
 import com.example.ui.components.QuickWriteupDialog
@@ -154,7 +157,8 @@ fun RedTeamLogbookScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .imePadding(),
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
@@ -261,7 +265,13 @@ fun RedTeamLogbookScreen(
                             FilterChip(
                                 selected = selectedCategory == cat,
                                 onClick = { selectedCategory = cat },
-                                label = { Text(cat, style = MaterialTheme.typography.labelMedium) },
+                                label = {
+                                    Text(
+                                        text = cat,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                        textAlign = TextAlign.Center
+                                    )
+                                },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = CyberCyanContainer,
                                     selectedLabelColor = CyberCyan,

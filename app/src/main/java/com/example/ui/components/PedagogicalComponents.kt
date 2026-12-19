@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,7 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.CommandAnatomyEngine
 import com.example.data.CommandTokenBlock
 import com.example.data.CommandTokenRole
@@ -147,6 +150,7 @@ fun CommandAnatomyBreakdown(
             if (onInsertCommand != null && insertButtonLabel != null) {
                 OutlinedButton(
                     onClick = { onInsertCommand(command) },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
@@ -160,7 +164,12 @@ fun CommandAnatomyBreakdown(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(insertButtonLabel, color = CyberGreen)
+                    Text(
+                        text = insertButtonLabel,
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                        textAlign = TextAlign.Center,
+                        color = CyberGreen
+                    )
                 }
             }
         }
@@ -235,6 +244,7 @@ fun FriendlyCommandHelpCard(
 
             Button(
                 onClick = { onAutocomplete(diagnostic.suggestedCommand) },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
@@ -252,7 +262,8 @@ fun FriendlyCommandHelpCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Autocompletar comando correcto",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                    textAlign = TextAlign.Center
                 )
             }
         }

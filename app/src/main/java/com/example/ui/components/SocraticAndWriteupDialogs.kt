@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,8 +49,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.ai.SocraticChallengeContext
 import com.example.ai.SocraticHintResult
 import com.example.ai.SocraticTutorAi
@@ -85,7 +88,7 @@ fun SocraticTutorButton(
         modifier = modifier
             .heightIn(min = 48.dp)
             .testTag(testTag),
-        contentPadding = if (compact) PaddingValues(horizontal = 8.dp, vertical = 4.dp) else ButtonDefaults.ContentPadding,
+        contentPadding = if (compact) PaddingValues(horizontal = 8.dp, vertical = 4.dp) else PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.7f)),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = CyberCyanContainer.copy(alpha = 0.45f),
@@ -101,10 +104,11 @@ fun SocraticTutorButton(
         Spacer(modifier = Modifier.width(if (compact) 4.dp else 6.dp))
         Text(
             text = label,
-            style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            softWrap = false,
+            style = (if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge)
+                .copy(fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.SemiBold),
+            textAlign = TextAlign.Center,
+            maxLines = if (compact) 1 else 2,
+            softWrap = !compact,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -407,7 +411,7 @@ fun SaveWriteupButton(
         modifier = modifier
             .heightIn(min = 48.dp)
             .testTag(testTag),
-        contentPadding = if (compact) PaddingValues(horizontal = 8.dp, vertical = 4.dp) else ButtonDefaults.ContentPadding,
+        contentPadding = if (compact) PaddingValues(horizontal = 8.dp, vertical = 4.dp) else PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         border = BorderStroke(1.dp, CyberGreen.copy(alpha = 0.65f)),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = CyberGreenContainer.copy(alpha = 0.45f),
@@ -423,10 +427,11 @@ fun SaveWriteupButton(
         Spacer(modifier = Modifier.width(if (compact) 4.dp else 6.dp))
         Text(
             text = label,
-            style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            softWrap = false,
+            style = (if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge)
+                .copy(fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.SemiBold),
+            textAlign = TextAlign.Center,
+            maxLines = if (compact) 1 else 2,
+            softWrap = !compact,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -492,6 +497,7 @@ fun QuickWriteupDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .imePadding()
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {

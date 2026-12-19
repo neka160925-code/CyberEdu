@@ -7,9 +7,12 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,8 +59,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.PacketProtocol
 import com.example.data.SimulatedPacket
@@ -78,7 +83,7 @@ import com.example.ui.theme.CyberSurface
 import com.example.ui.theme.CyberSurfaceElevated
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PacketInspectorScreen(
     packets: List<SimulatedPacket>,
@@ -105,6 +110,7 @@ fun PacketInspectorScreen(
 
     Scaffold(
         containerColor = CyberBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -142,7 +148,7 @@ fun PacketInspectorScreen(
                 modifier = Modifier
                     .widthIn(max = 780.dp)
                     .fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 80.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
@@ -385,7 +391,11 @@ fun PacketInspectorScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             OutlinedButton(
                                 onClick = {
                                     sessionDecisions[selectedPacket.id] = false
@@ -394,9 +404,9 @@ fun PacketInspectorScreen(
                                     }
                                 },
                                 modifier = Modifier
-                                    .weight(1f)
                                     .minimumInteractiveComponentSize()
                                     .testTag("packet_mark_safe_${selectedPacket.id}"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 border = BorderStroke(
                                     1.dp,
                                     if (userDecision == false) CyberGreen else CyberBorder
@@ -404,7 +414,12 @@ fun PacketInspectorScreen(
                             ) {
                                 Icon(Icons.Default.Shield, contentDescription = null, tint = CyberGreen, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Seguro", color = CyberGreen)
+                                Text(
+                                    text = "Seguro",
+                                    color = CyberGreen,
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center
+                                )
                             }
                             Button(
                                 onClick = {
@@ -414,9 +429,9 @@ fun PacketInspectorScreen(
                                     }
                                 },
                                 modifier = Modifier
-                                    .weight(1f)
                                     .minimumInteractiveComponentSize()
                                     .testTag("packet_mark_insecure_${selectedPacket.id}"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (userDecision == true) CyberRed else CyberRedContainer,
                                     contentColor = if (userDecision == true) CyberBackground else CyberRed
@@ -425,7 +440,11 @@ fun PacketInspectorScreen(
                             ) {
                                 Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Inseguro")
+                                Text(
+                                    text = "Inseguro",
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center
+                                )
                             }
                         }
 

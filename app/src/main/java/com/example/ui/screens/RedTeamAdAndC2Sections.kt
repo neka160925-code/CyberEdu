@@ -5,6 +5,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,7 +51,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.AdTacticalOption
 import com.example.data.RedTeamOpsRepository
 import com.example.ui.components.CyberCard
@@ -325,6 +330,7 @@ fun ActiveDirectorySimulatorSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun C2PersistenceAndWafSection(
     completedIds: Set<String>,
@@ -527,29 +533,43 @@ fun C2PersistenceAndWafSection(
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Button(
                     onClick = { onMarkCompleted("c2_waf_defensive", "Estudio WAF y Normalización") },
                     modifier = Modifier
-                        .weight(1.2f)
-                        .height(48.dp)
+                        .minimumInteractiveComponentSize()
                         .testTag("c2_validate_waf_button"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = CyberGreen, contentColor = CyberBackground)
                 ) {
-                    Text(if (wafDone) "WAF Completado ✓" else "Completar Módulo WAF", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (wafDone) "WAF Completado ✓" else "Completar Módulo WAF",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
                 }
                 OutlinedButton(
                     onClick = {
                         onAskMentor("Explícame por qué un WAF moderno normaliza entradas antes de inspeccionarlas y por qué no sustituye nunca a las consultas parametrizadas.")
                     },
                     modifier = Modifier
-                        .weight(0.8f)
-                        .height(48.dp)
-                        .testTag("c2_waf_mentor_button")
+                        .minimumInteractiveComponentSize()
+                        .testTag("c2_waf_mentor_button"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Mentor Ético", tint = CyberAmber, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Mentor", color = CyberAmber)
+                    Text(
+                        text = "Mentor",
+                        color = CyberAmber,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }

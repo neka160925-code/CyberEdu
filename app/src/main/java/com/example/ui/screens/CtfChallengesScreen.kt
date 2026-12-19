@@ -6,12 +6,16 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,7 +65,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.CtfChallenge
 import com.example.ui.components.CyberCard
@@ -107,6 +113,7 @@ fun CtfChallengesScreen(
 
     Scaffold(
         containerColor = CyberBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -137,14 +144,15 @@ fun CtfChallengesScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .imePadding(),
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
                 modifier = Modifier
                     .widthIn(max = 780.dp)
                     .fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 80.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
@@ -266,6 +274,7 @@ fun CtfChallengesScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CtfChallengeCard(
     challenge: CtfChallenge,
@@ -425,9 +434,15 @@ private fun CtfChallengeCard(
                         onClick = { showBeginnerGuide = !showBeginnerGuide },
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .testTag("ctf_guided_toggle_${challenge.id}")
+                            .testTag("ctf_guided_toggle_${challenge.id}"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                     ) {
-                        Text(if (showBeginnerGuide) "Ocultar" else "Ver pasos", color = CyberCyan)
+                        Text(
+                            text = if (showBeginnerGuide) "Ocultar" else "Ver pasos",
+                            color = CyberCyan,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
                 AnimatedVisibility(visible = showBeginnerGuide) {
@@ -456,16 +471,17 @@ private fun CtfChallengeCard(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Button(
                 onClick = onOpenInPython,
                 modifier = Modifier
-                    .weight(1.4f)
                     .minimumInteractiveComponentSize()
                     .testTag("ctf_open_python_${challenge.id}"),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = CyberCyan,
                     contentColor = CyberBackground
@@ -473,14 +489,18 @@ private fun CtfChallengeCard(
             ) {
                 Icon(Icons.Default.Code, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Resolver en Python")
+                Text(
+                    text = "Resolver en Python",
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
             }
             OutlinedButton(
                 onClick = onAskMentor,
                 modifier = Modifier
-                    .weight(1f)
                     .minimumInteractiveComponentSize()
                     .testTag("ctf_mentor_help_${challenge.id}"),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 border = BorderStroke(1.dp, CyberAmber.copy(alpha = 0.6f))
             ) {
                 Icon(
@@ -490,7 +510,12 @@ private fun CtfChallengeCard(
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Ayuda IA", color = CyberAmber)
+                Text(
+                    text = "Ayuda IA",
+                    color = CyberAmber,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
             }
         }
 

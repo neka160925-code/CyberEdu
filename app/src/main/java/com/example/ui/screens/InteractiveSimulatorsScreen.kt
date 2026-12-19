@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,7 +74,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.CyberAdvancedModules
 import com.example.data.PhishingSignal
@@ -112,6 +116,7 @@ fun PhishingSimulatorScreen(
 
     Scaffold(
         containerColor = CyberBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -137,7 +142,7 @@ fun PhishingSimulatorScreen(
         ) {
             LazyColumn(
                 modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 80.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
@@ -304,25 +309,36 @@ fun PhishingSimulatorScreen(
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             OutlinedButton(
                                 onClick = {
                                     answers[item.id] = false
                                     if (answers.size == cases.size) onCompleted()
                                 },
-                                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("phishing_real_${item.id}"),
+                                modifier = Modifier.minimumInteractiveComponentSize().testTag("phishing_real_${item.id}"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 border = BorderStroke(1.dp, if (chosen == false) CyberGreen else CyberBorder)
                             ) {
                                 Icon(Icons.Default.MarkEmailRead, contentDescription = null, tint = CyberGreen, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Es Real", color = CyberGreen)
+                                Text(
+                                    text = "Es Real",
+                                    color = CyberGreen,
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center
+                                )
                             }
                             Button(
                                 onClick = {
                                     answers[item.id] = true
                                     if (answers.size == cases.size) onCompleted()
                                 },
-                                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("phishing_fake_${item.id}"),
+                                modifier = Modifier.minimumInteractiveComponentSize().testTag("phishing_fake_${item.id}"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (chosen == true) CyberRed else CyberRedContainer,
                                     contentColor = if (chosen == true) CyberBackground else CyberRed
@@ -331,7 +347,11 @@ fun PhishingSimulatorScreen(
                             ) {
                                 Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Es Phishing")
+                                Text(
+                                    text = "Es Phishing",
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center
+                                )
                             }
                         }
 
@@ -441,6 +461,7 @@ fun WebSecuritySimScreen(
 
     Scaffold(
         containerColor = CyberBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -461,12 +482,13 @@ fun WebSecuritySimScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .imePadding(),
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
                 modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 80.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
@@ -837,7 +859,7 @@ fun WebSecuritySimScreen(
 // 3. SIMULADOR INTERACTIVO: METADATOS EXIF Y ESTEGANOGRAFÍA
 // =========================================================================
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MetadataSimScreen(
     onBack: () -> Unit,
@@ -856,6 +878,7 @@ fun MetadataSimScreen(
 
     Scaffold(
         containerColor = CyberBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -876,12 +899,13 @@ fun MetadataSimScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .imePadding(),
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
                 modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 80.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
@@ -932,30 +956,44 @@ fun MetadataSimScreen(
                     CyberCard {
                         Text("Análisis de ${selectedFile.filename}", style = MaterialTheme.typography.titleMedium)
                         Spacer(modifier = Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Button(
                                 onClick = {
                                     inspectedIds[selectedFile.id] = true
                                     if (cleanedIds.values.any { it }) onCompleted()
                                 },
-                                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("inspect_exif_button"),
+                                modifier = Modifier.minimumInteractiveComponentSize().testTag("inspect_exif_button"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = CyberCyan, contentColor = CyberBackground)
                             ) {
                                 Icon(Icons.Default.ImageSearch, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Inspeccionar")
+                                Text(
+                                    text = "Inspeccionar",
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center
+                                )
                             }
                             Button(
                                 onClick = {
                                     cleanedIds[selectedFile.id] = true
                                     onCompleted()
                                 },
-                                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("clean_exif_button"),
+                                modifier = Modifier.minimumInteractiveComponentSize().testTag("clean_exif_button"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = CyberGreen, contentColor = CyberBackground)
                             ) {
                                 Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Limpiar EXIF")
+                                Text(
+                                    text = "Limpiar EXIF",
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center
+                                )
                             }
                         }
 

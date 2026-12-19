@@ -6,12 +6,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -62,7 +65,9 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.CyberToolsEngine
 import com.example.ui.components.CyberCard
 import com.example.ui.components.StatusBadge
@@ -107,14 +112,15 @@ fun CyberToolsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(CyberBackground),
+            .background(CyberBackground)
+            .imePadding(),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
             modifier = Modifier
                 .widthIn(max = 760.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 80.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
@@ -213,6 +219,7 @@ fun CyberToolsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HashAndCodecToolSection(
     onCopy: (String, String) -> Unit
@@ -406,9 +413,10 @@ private fun HashAndCodecToolSection(
                 )
             )
             Spacer(modifier = Modifier.height(10.dp))
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
                     onClick = {
@@ -422,15 +430,19 @@ private fun HashAndCodecToolSection(
                             }
                     },
                     modifier = Modifier
-                        .weight(1f)
                         .minimumInteractiveComponentSize()
                         .testTag("tools_decode_base64_btn"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = CyberCyanContainer,
                         contentColor = CyberCyan
                     )
                 ) {
-                    Text("Decodificar Base64")
+                    Text(
+                        text = "Decodificar Base64",
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
                 }
                 OutlinedButton(
                     onClick = {
@@ -444,12 +456,17 @@ private fun HashAndCodecToolSection(
                             }
                     },
                     modifier = Modifier
-                        .weight(1f)
                         .minimumInteractiveComponentSize()
                         .testTag("tools_decode_hex_btn"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     border = BorderStroke(1.dp, CyberGreen.copy(alpha = 0.55f))
                 ) {
-                    Text("Decodificar Hex", color = CyberGreen)
+                    Text(
+                        text = "Decodificar Hex",
+                        color = CyberGreen,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
 
@@ -948,6 +965,7 @@ private fun UrlInspectorToolSection() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PortsAndSubnetToolSection() {
     var cidrInput by rememberSaveable { mutableStateOf("192.168.1.0/24") }
@@ -986,12 +1004,16 @@ private fun PortsAndSubnetToolSection() {
                 )
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 listOf("192.168.1.0/24", "10.0.0.0/16", "192.168.10.0/28").forEach { preset ->
                     FilterChip(
                         selected = cidrInput == preset,
                         onClick = { cidrInput = preset },
-                        label = { Text(preset, fontFamily = JetBrainsMonoFontFamily) }
+                        label = { Text(preset, fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp) }
                     )
                 }
             }

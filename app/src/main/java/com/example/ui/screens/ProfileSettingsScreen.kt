@@ -6,12 +6,16 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -66,7 +70,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.data.ApkDownloadState
 import com.example.data.AppUpdateCheckState
@@ -93,7 +99,7 @@ import com.example.ui.theme.CyberTextSecondary
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.viewmodel.CyberLabUiState
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ProfileSettingsScreen(
     uiState: CyberLabUiState,
@@ -132,6 +138,7 @@ fun ProfileSettingsScreen(
 
     Scaffold(
         containerColor = CyberBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -167,14 +174,15 @@ fun ProfileSettingsScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .imePadding(),
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 700.dp),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 80.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
@@ -311,15 +319,16 @@ fun ProfileSettingsScreen(
                         )
 
                         Spacer(modifier = Modifier.height(10.dp))
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
                                 onClick = { onSaveGeminiApiKey(apiKeyDraft) },
                                 enabled = apiKeyDraft.trim().isNotEmpty(),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier
-                                    .weight(1f)
                                     .minimumInteractiveComponentSize()
                                     .testTag("settings_save_gemini_api_key_button"),
                                 colors = ButtonDefaults.buttonColors(
@@ -331,7 +340,11 @@ fun ProfileSettingsScreen(
                             ) {
                                 Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Guardar Clave", fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "Guardar Clave",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                                    textAlign = TextAlign.Center
+                                )
                             }
                             if (hasSavedKey) {
                                 OutlinedButton(
@@ -339,6 +352,7 @@ fun ProfileSettingsScreen(
                                         apiKeyDraft = ""
                                         onSaveGeminiApiKey("")
                                     },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .testTag("settings_clear_gemini_api_key_button"),
@@ -346,7 +360,12 @@ fun ProfileSettingsScreen(
                                 ) {
                                     Icon(Icons.Filled.Delete, contentDescription = "Borrar clave API", tint = CyberRed, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Borrar", color = CyberRed)
+                                    Text(
+                                        text = "Borrar",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                                        textAlign = TextAlign.Center,
+                                        color = CyberRed
+                                    )
                                 }
                             }
                         }
@@ -633,16 +652,17 @@ fun ProfileSettingsScreen(
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
                                 onClick = onCheckForUpdates,
                                 enabled = updateState !is AppUpdateCheckState.Checking,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier
-                                    .weight(1.3f)
-                                    .height(48.dp)
+                                    .minimumInteractiveComponentSize()
                                     .testTag("check_updates_button"),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = CyberCyan,
@@ -651,18 +671,26 @@ fun ProfileSettingsScreen(
                             ) {
                                 Icon(Icons.Filled.Refresh, contentDescription = "Buscar actualizaciones", modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Buscar Actualización", fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "Buscar Actualización",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                                    textAlign = TextAlign.Center
+                                )
                             }
                             OutlinedButton(
                                 onClick = { openReleaseDownloadSafely(GitHubUpdateChecker.RELEASES_WEB_URL) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
+                                    .minimumInteractiveComponentSize()
                                     .testTag("open_github_releases_button")
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Ver Releases", modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("GitHub")
+                                Text(
+                                    text = "GitHub",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                                    textAlign = TextAlign.Center
+                                )
                             }
                         }
                     }

@@ -5,9 +5,12 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,7 +59,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.AdTacticalOption
 import com.example.data.MitreTacticMission
 import com.example.data.RedTeamOpsRepository
@@ -82,7 +87,7 @@ import com.example.ui.theme.CyberTextPrimary
 import com.example.ui.theme.CyberTextSecondary
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun RedTeamOpsScreen(
     adSolvedStepIds: Set<String>,
@@ -106,6 +111,7 @@ fun RedTeamOpsScreen(
 
     Scaffold(
         containerColor = CyberBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -148,7 +154,7 @@ fun RedTeamOpsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 760.dp),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 80.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item(key = "soc_stealth_meter") {
@@ -165,9 +171,10 @@ fun RedTeamOpsScreen(
                         1 -> "C2, Persistencia Linux y WAF"
                         else -> "Matriz MITRE ATT&CK"
                     }
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         SocraticTutorButton(
                             context = SocraticChallengeContext(
@@ -180,7 +187,6 @@ fun RedTeamOpsScreen(
                             apiKey = userGeminiApiKey,
                             onOpenSettings = onOpenProfileSettings,
                             onWeakPointLogged = onLogWeakPoint,
-                            modifier = Modifier.weight(1f),
                             label = "🧠 Pista del Tutor IA",
                             testTag = "red_team_socratic_hint_button"
                         )
@@ -188,7 +194,6 @@ fun RedTeamOpsScreen(
                             labTitle = "Operación Red Team · $activeTabDomainTitle",
                             category = "Red Team",
                             onSaveWriteup = onSaveWriteup,
-                            modifier = Modifier.weight(1f),
                             label = "📓 Bitácora",
                             testTag = "red_team_save_writeup_button"
                         )
@@ -425,6 +430,7 @@ private fun MitreMatrixOverviewCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MitreMissionCard(
     mission: MitreTacticMission,
@@ -509,9 +515,10 @@ private fun MitreMissionCard(
         }
 
         Spacer(modifier = Modifier.height(6.dp))
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             SocraticTutorButton(
                 context = SocraticChallengeContext(
@@ -528,7 +535,6 @@ private fun MitreMissionCard(
                 apiKey = userGeminiApiKey,
                 onOpenSettings = onOpenProfileSettings,
                 onWeakPointLogged = onLogWeakPoint,
-                modifier = Modifier.weight(1f),
                 label = "🧠 Pista IA",
                 testTag = "mitre_socratic_${mission.id}"
             )
@@ -537,13 +543,18 @@ private fun MitreMissionCard(
                     onAskMentor("Explícame la táctica MITRE ATT&CK ${mission.tacticId} (${mission.tacticName}) y cómo un equipo Blue Team la detecta y mitiga.")
                 },
                 modifier = Modifier
-                    .weight(1f)
                     .minimumInteractiveComponentSize()
-                    .testTag("mitre_mentor_${mission.id}")
+                    .testTag("mitre_mentor_${mission.id}"),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Mentor Ético", tint = CyberAmber, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Mentor", color = CyberAmber)
+                Text(
+                    text = "Mentor",
+                    color = CyberAmber,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }

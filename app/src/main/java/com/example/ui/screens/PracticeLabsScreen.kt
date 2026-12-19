@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,8 +53,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.CommandAnatomyEngine
 import com.example.model.WifiEncryption
 import com.example.ui.components.CyberCard
@@ -73,6 +77,7 @@ import com.example.ui.theme.CyberTextPrimary
 import com.example.ui.theme.CyberTextSecondary
 import com.example.viewmodel.CyberLabUiState
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PracticeLabsScreen(
     uiState: CyberLabUiState,
@@ -119,13 +124,13 @@ fun PracticeLabsScreen(
             border = BorderStroke(1.dp, CyberBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .widthIn(max = 760.dp)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 FilterChip(
                     selected = selectedSubTab == 0,
@@ -140,11 +145,14 @@ fun PracticeLabsScreen(
                     label = {
                         Text(
                             text = "Laboratorios",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            ),
+                            textAlign = TextAlign.Center
                         )
                     },
                     modifier = Modifier
-                        .weight(1f)
                         .minimumInteractiveComponentSize()
                         .testTag("lab_subtab_practice"),
                     colors = FilterChipDefaults.filterChipColors(
@@ -176,11 +184,14 @@ fun PracticeLabsScreen(
                     label = {
                         Text(
                             text = "Módem Virtual",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            ),
+                            textAlign = TextAlign.Center
                         )
                     },
                     modifier = Modifier
-                        .weight(1f)
                         .minimumInteractiveComponentSize()
                         .testTag("lab_subtab_router"),
                     colors = FilterChipDefaults.filterChipColors(

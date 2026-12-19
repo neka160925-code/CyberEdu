@@ -5,9 +5,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,7 +52,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.ai.SocraticChallengeContext
 import com.example.data.MemoryWeakPointItem
 import com.example.data.RedTeamPythonLab
@@ -72,7 +77,7 @@ import com.example.ui.theme.CyberSurfaceElevated
 import com.example.ui.theme.CyberTextPrimary
 import com.example.ui.theme.CyberTextSecondary
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PythonRedTeamWorkshopScreen(
     completedLabIds: Set<String>,
@@ -89,6 +94,7 @@ fun PythonRedTeamWorkshopScreen(
 
     Scaffold(
         containerColor = CyberBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -131,7 +137,7 @@ fun PythonRedTeamWorkshopScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 740.dp),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 80.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item(key = "workshop_header") {
@@ -268,13 +274,17 @@ fun PythonRedTeamWorkshopScreen(
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Button(
                                 onClick = { onOpenLabInPythonConsole(lab) },
                                 modifier = Modifier
-                                    .weight(1.4f)
-                                    .height(48.dp)
+                                    .minimumInteractiveComponentSize()
                                     .testTag("rt_py_launch_${lab.id}"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (isDone) CyberCyan else CyberGreen,
                                     contentColor = CyberBackground
@@ -286,16 +296,21 @@ fun PythonRedTeamWorkshopScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (isDone) "Re-abrir en Skulpt" else "Abrir en Consola Python", fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = if (isDone) "Re-abrir en Skulpt" else "Abrir en Consola Python",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center
+                                )
                             }
                             OutlinedButton(
                                 onClick = {
                                     onAskMentor("Explícame paso a paso cómo funciona el Lab ${lab.number} '${lab.title}' en Python y cuál es la lección defensiva clave para Blue Team.")
                                 },
                                 modifier = Modifier
-                                    .weight(0.75f)
-                                    .height(48.dp)
-                                    .testTag("rt_py_mentor_${lab.id}")
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("rt_py_mentor_${lab.id}"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.HelpOutline,
@@ -304,14 +319,20 @@ fun PythonRedTeamWorkshopScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Mentor", color = CyberAmber)
+                                Text(
+                                    text = "Mentor",
+                                    color = CyberAmber,
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center
+                                )
                             }
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             SocraticTutorButton(
                                 context = SocraticChallengeContext(
@@ -328,7 +349,6 @@ fun PythonRedTeamWorkshopScreen(
                                 apiKey = userGeminiApiKey,
                                 onOpenSettings = onOpenProfileSettings,
                                 onWeakPointLogged = onLogWeakPoint,
-                                modifier = Modifier.weight(1f),
                                 label = "🧠 Pista IA",
                                 testTag = "rt_py_socratic_${lab.id}"
                             )
@@ -336,7 +356,6 @@ fun PythonRedTeamWorkshopScreen(
                                 labTitle = "Python Lab ${lab.number}: ${lab.title}",
                                 category = "Python",
                                 onSaveWriteup = onSaveWriteup,
-                                modifier = Modifier.weight(1f),
                                 label = "📓 Bitácora",
                                 testTag = "rt_py_writeup_${lab.id}"
                             )

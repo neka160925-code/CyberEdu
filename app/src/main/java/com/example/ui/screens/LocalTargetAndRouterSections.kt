@@ -5,6 +5,9 @@ import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,7 +53,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.HomeAuditChecklistStep
 import com.example.data.LocalVulnerableHttpServer
 import com.example.data.RealNetworkAuditEngine
@@ -245,6 +250,7 @@ fun RouterGatewayAuditSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LocalVulnerableServerSection(
     state: RealAuditLabState,
@@ -533,28 +539,38 @@ fun LocalVulnerableServerSection(
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedButton(
                         onClick = { onSendAdmin(adminUser, adminPass) },
                         modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("local_admin_manual_button")
+                            .minimumInteractiveComponentSize()
+                            .testTag("local_admin_manual_button"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                     ) {
-                        Text("Probar Clave")
+                        Text(
+                            text = "Probar Clave",
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
+                        )
                     }
                     Button(
                         onClick = onRunControlledDictionary,
                         enabled = !state.isBruteAuditing,
                         modifier = Modifier
-                            .weight(1.3f)
-                            .height(48.dp)
+                            .minimumInteractiveComponentSize()
                             .testTag("local_admin_dict_audit_button"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = CyberAmber, contentColor = CyberBackground)
                     ) {
                         Text(
-                            if (state.isBruteAuditing) "Auditando..." else "Auditoría Diccionario",
-                            fontWeight = FontWeight.Bold
+                            text = if (state.isBruteAuditing) "Auditando..." else "Auditoría Diccionario",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
@@ -604,27 +620,37 @@ fun LocalVulnerableServerSection(
                     label = { Text("Ruta a enumerar (ej. /robots.txt o /.env)") }
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Button(
                         onClick = {
                             val clean = if (fuzzPath.startsWith("/")) fuzzPath.trim() else "/${fuzzPath.trim()}"
                             onSendFuzzerRoute(clean)
                         },
                         modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
+                            .minimumInteractiveComponentSize()
                             .testTag("local_fuzz_send_button"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = CyberCyan, contentColor = CyberBackground)
                     ) {
-                        Text("Sondear Ruta", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Sondear Ruta",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
+                        )
                     }
                     OutlinedButton(
                         onClick = {
                             onAskMentor("Estoy probando el Blanco Web Local 127.0.0.1:8085 (SQLi, XSS, admin débil y fuzzer de rutas /.env). Explícame paso a paso cómo auditarlo y parcharlo de forma segura.")
                         },
                         modifier = Modifier
-                            .height(48.dp)
-                            .testTag("local_server_mentor_help_button")
+                            .minimumInteractiveComponentSize()
+                            .testTag("local_server_mentor_help_button"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.HelpOutline,
@@ -633,7 +659,12 @@ fun LocalVulnerableServerSection(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Mentor", color = CyberAmber)
+                        Text(
+                            text = "Mentor",
+                            color = CyberAmber,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             }

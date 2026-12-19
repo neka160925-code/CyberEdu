@@ -4,9 +4,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,7 +55,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.AnalystRankProgress
 import com.example.data.DailyChallengeRepository
 import com.example.ui.components.CyberCard
@@ -81,7 +86,7 @@ private enum class DailyPhase {
     SUMMARY
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun DailyChallengeScreen(
     uiState: CyberLabUiState,
@@ -129,6 +134,7 @@ fun DailyChallengeScreen(
 
     Scaffold(
         containerColor = CyberBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -171,7 +177,7 @@ fun DailyChallengeScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 680.dp),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 80.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 when (phase) {
@@ -422,9 +428,10 @@ fun DailyChallengeScreen(
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(12.dp))
-                                    Row(
+                                    FlowRow(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         OutlinedButton(
                                             onClick = {
@@ -433,11 +440,15 @@ fun DailyChallengeScreen(
                                                 )
                                             },
                                             modifier = Modifier
-                                                .weight(1f)
-                                                .height(48.dp)
-                                                .testTag("daily_ask_mentor_button")
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("daily_ask_mentor_button"),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                                         ) {
-                                            Text("Duda al Mentor", maxLines = 1)
+                                            Text(
+                                                text = "Duda al Mentor",
+                                                fontSize = 13.sp,
+                                                textAlign = TextAlign.Center
+                                            )
                                         }
                                         Button(
                                             onClick = {
@@ -452,9 +463,9 @@ fun DailyChallengeScreen(
                                                 }
                                             },
                                             modifier = Modifier
-                                                .weight(1.2f)
-                                                .height(48.dp)
+                                                .minimumInteractiveComponentSize()
                                                 .testTag("daily_next_button"),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = CyberGreen,
                                                 contentColor = CyberBackground
@@ -462,7 +473,9 @@ fun DailyChallengeScreen(
                                         ) {
                                             Text(
                                                 text = if (currentIndex + 1 < questions.size) "Siguiente" else "Ver Resultados",
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp,
+                                                textAlign = TextAlign.Center
                                             )
                                         }
                                     }
@@ -500,25 +513,30 @@ fun DailyChallengeScreen(
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(14.dp))
-                                Row(
+                                FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     OutlinedButton(
                                         onClick = { phase = DailyPhase.LOBBY },
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp)
-                                            .testTag("daily_back_lobby_button")
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("daily_back_lobby_button"),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                                     ) {
-                                        Text("Ver Rangos")
+                                        Text(
+                                            text = "Ver Rangos",
+                                            fontSize = 13.sp,
+                                            textAlign = TextAlign.Center
+                                        )
                                     }
                                     Button(
                                         onClick = { startNewRound(roundOffset + 1) },
                                         modifier = Modifier
-                                            .weight(1.2f)
-                                            .height(48.dp)
+                                            .minimumInteractiveComponentSize()
                                             .testTag("daily_replay_button"),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = CyberGreen,
                                             contentColor = CyberBackground
@@ -530,7 +548,12 @@ fun DailyChallengeScreen(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Otra Ronda", fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = "Otra Ronda",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            textAlign = TextAlign.Center
+                                        )
                                     }
                                 }
                             }

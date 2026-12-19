@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,8 +72,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.CustomHttpRequestSpec
 import com.example.data.CyberToolsEngine
 import com.example.data.FieldSwissKnifeEngine
@@ -332,9 +335,10 @@ private fun DirectBannerGrabberCard(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Button(
                 onClick = {
@@ -343,9 +347,9 @@ private fun DirectBannerGrabberCard(
                 },
                 enabled = !isGrabbing,
                 modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
+                    .minimumInteractiveComponentSize()
                     .testTag("swiss_grab_banner_btn"),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = CyberGreen,
                     contentColor = CyberBackground
@@ -354,19 +358,35 @@ private fun DirectBannerGrabberCard(
                 if (isGrabbing) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = CyberBackground)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Leyendo...", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Leyendo...",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
                 } else {
-                    Text("Capturar Banner", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Capturar Banner",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
             OutlinedButton(
                 onClick = onOpenTcpScannerTab,
                 modifier = Modifier
-                    .height(48.dp)
+                    .minimumInteractiveComponentSize()
                     .testTag("swiss_open_tcp_tab_btn"),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.6f))
             ) {
-                Text("Escáner 16P", color = CyberCyan)
+                Text(
+                    text = "Escáner 16P",
+                    color = CyberCyan,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
             }
         }
 
@@ -963,6 +983,7 @@ private fun HttpApiTesterCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PasswordEntropyAndHibpCard(
     generatedPassword: String,
@@ -1105,21 +1126,22 @@ private fun PasswordEntropyAndHibpCard(
         }
         Spacer(modifier = Modifier.height(6.dp))
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             FilterChip(
                 selected = candidateInput == generatedPassword,
                 onClick = { candidateInput = generatedPassword },
                 modifier = Modifier.minimumInteractiveComponentSize(),
-                label = { Text("Usar generada") }
+                label = { Text("Usar generada", fontSize = 12.sp, textAlign = TextAlign.Center) }
             )
             FilterChip(
                 selected = candidateInput == "123456",
                 onClick = { candidateInput = "123456" },
                 modifier = Modifier.minimumInteractiveComponentSize(),
-                label = { Text("Probar filtrada ('123456')") }
+                label = { Text("Probar filtrada ('123456')", fontSize = 12.sp, textAlign = TextAlign.Center) }
             )
         }
 

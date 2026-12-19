@@ -6,6 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -56,7 +59,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.MemoryWeakPointItem
 import com.example.data.PedagogyEngine
 import com.example.data.StudyStreakSummary
@@ -76,7 +81,7 @@ import com.example.ui.theme.CyberTextPrimary
 import com.example.ui.theme.CyberTextSecondary
 import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SpacedRepetitionScreen(
     savedWeakPoints: List<MemoryWeakPointItem>,
@@ -166,7 +171,7 @@ fun SpacedRepetitionScreen(
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(vertical = 12.dp),
+                    .padding(top = 12.dp, bottom = 80.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Header status strip: Timer + Card progress
@@ -508,9 +513,10 @@ fun SpacedRepetitionScreen(
                                     Text("Mostrar Respuesta", fontWeight = FontWeight.Bold)
                                 }
                             } else {
-                                Row(
+                                FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     OutlinedButton(
                                         onClick = {
@@ -524,9 +530,9 @@ fun SpacedRepetitionScreen(
                                             }
                                         },
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 50.dp)
+                                            .heightIn(min = 48.dp)
                                             .testTag("flashcard_repeat_button"),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                         border = BorderStroke(1.dp, CyberAmber.copy(alpha = 0.7f)),
                                         colors = ButtonDefaults.outlinedButtonColors(
                                             containerColor = CyberAmberContainer.copy(alpha = 0.45f),
@@ -534,7 +540,12 @@ fun SpacedRepetitionScreen(
                                         ),
                                         shape = RoundedCornerShape(12.dp)
                                     ) {
-                                        Text("Repasar pronto", fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            text = "Repasar pronto",
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp,
+                                            textAlign = TextAlign.Center
+                                        )
                                     }
 
                                     Button(
@@ -550,16 +561,21 @@ fun SpacedRepetitionScreen(
                                             }
                                         },
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 50.dp)
+                                            .heightIn(min = 48.dp)
                                             .testTag("flashcard_remembered_button"),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = CyberGreen,
                                             contentColor = CyberBackground
                                         ),
                                         shape = RoundedCornerShape(12.dp)
                                     ) {
-                                        Text("Lo recordé ✓", fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = "Lo recordé ✓",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            textAlign = TextAlign.Center
+                                        )
                                     }
                                 }
                             }

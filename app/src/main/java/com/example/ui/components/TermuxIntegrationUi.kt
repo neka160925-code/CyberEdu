@@ -9,6 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,8 +49,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.TermuxBridge
@@ -196,7 +200,7 @@ fun RunInTermuxButton(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .testTag(testTag),
-        contentPadding = if (compact) PaddingValues(horizontal = 8.dp, vertical = 4.dp) else ButtonDefaults.ContentPadding,
+        contentPadding = if (compact) PaddingValues(horizontal = 8.dp, vertical = 4.dp) else PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.7f)),
         colors = ButtonDefaults.outlinedButtonColors(
@@ -213,14 +217,16 @@ fun RunInTermuxButton(
         Text(
             text = label,
             style = (if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge)
-                .copy(fontWeight = FontWeight.SemiBold),
-            maxLines = 1,
-            softWrap = false,
+                .copy(fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.SemiBold),
+            textAlign = TextAlign.Center,
+            maxLines = if (compact) 1 else 2,
+            softWrap = !compact,
             overflow = TextOverflow.Ellipsis
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TermuxSetupWizardDialog(
     command: String,
@@ -336,17 +342,18 @@ fun TermuxSetupWizardDialog(
                             title = "termux.properties",
                             code = TermuxBridge.SETUP_EXTERNAL_APPS_COMMAND
                         )
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
                                 onClick = {
                                     copied = true
                                     onCopySetupCommand()
                                 },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier
-                                    .weight(1f)
                                     .minimumInteractiveComponentSize()
                                     .testTag("termux_wizard_copy_cmd"),
                                 colors = ButtonDefaults.buttonColors(
@@ -360,17 +367,27 @@ fun TermuxSetupWizardDialog(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (copied) "¡Copiado!" else "Copiar comando")
+                                Text(
+                                    text = if (copied) "¡Copiado!" else "Copiar comando",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                                    textAlign = TextAlign.Center
+                                )
                             }
                             if (!isTermuxMissing) {
                                 OutlinedButton(
                                     onClick = onOpenTermux,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .testTag("termux_wizard_open_termux"),
                                     border = BorderStroke(1.dp, CyberCyan)
                                 ) {
-                                    Text("Abrir Termux", color = CyberCyan)
+                                    Text(
+                                        text = "Abrir Termux",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                                        textAlign = TextAlign.Center,
+                                        color = CyberCyan
+                                    )
                                 }
                             }
                         }
@@ -397,31 +414,43 @@ fun TermuxSetupWizardDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = CyberTextPrimary
                         )
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedButton(
                                 onClick = onOpenAppSettings,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier
-                                    .weight(1f)
                                     .minimumInteractiveComponentSize()
                                     .testTag("termux_wizard_open_settings"),
                                 border = BorderStroke(1.dp, CyberCyan)
                             ) {
                                 Icon(Icons.Default.Settings, contentDescription = null, tint = CyberCyan, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Abrir Ajustes", color = CyberCyan)
+                                Text(
+                                    text = "Abrir Ajustes",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                                    textAlign = TextAlign.Center,
+                                    color = CyberCyan
+                                )
                             }
                             if (!isTermuxMissing) {
                                 OutlinedButton(
                                     onClick = onRequestPermissionAgain,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .testTag("termux_wizard_request_perm"),
                                     border = BorderStroke(1.dp, CyberAmber)
                                 ) {
-                                    Text("Pedir permiso", color = CyberAmber)
+                                    Text(
+                                        text = "Pedir permiso",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                                        textAlign = TextAlign.Center,
+                                        color = CyberAmber
+                                    )
                                 }
                             }
                         }

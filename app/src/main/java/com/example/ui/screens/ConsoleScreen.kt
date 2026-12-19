@@ -14,6 +14,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,13 +22,18 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +41,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -64,6 +72,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -78,14 +87,17 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -95,6 +107,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -102,6 +115,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.example.R
 import com.example.ai.SocraticChallengeContext
 import com.example.data.BeginnerAcademyRepository
@@ -296,7 +311,8 @@ fun ConsoleScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(CyberBackground),
+            .background(CyberBackground)
+            .imePadding(),
         contentAlignment = Alignment.TopCenter
     ) {
         // Offline Skulpt WebView engine (mounted only when Python mode is active)
@@ -505,42 +521,49 @@ fun ConsoleScreen(
 @Composable
 private fun KeyboardAccessoryBar(
     shortcuts: List<KeyboardShortcutItem>,
-    onShortcutTap: (KeyboardShortcutItem) -> Unit
+    onShortcutTap: (KeyboardShortcutItem) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(Color(0xFF0E151D))
             .border(1.dp, CyberBorder, RoundedCornerShape(10.dp))
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .padding(horizontal = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         shortcuts.forEach { item ->
             val accent = if (item.isCommandAccent) CyberCyan else CyberGreen
             val container = if (item.isCommandAccent) CyberCyanContainer else CyberSurfaceElevated
-            Surface(
+            Box(
                 modifier = Modifier
-                    .height(36.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .heightIn(min = 48.dp)
                     .clickable { onShortcutTap(item) }
                     .testTag("shortcut_key_${item.label}"),
-                shape = RoundedCornerShape(8.dp),
-                color = container,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 11.dp),
-                    contentAlignment = Alignment.Center
+                Surface(
+                    modifier = Modifier.height(32.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    color = container,
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
                 ) {
-                    Text(
-                        text = item.label,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = accent
-                    )
+                    Box(
+                        modifier = Modifier.padding(horizontal = 11.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = item.label,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = accent,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
@@ -902,6 +925,12 @@ private fun SimulatedTerminalPane(
 ) {
     var commandFieldValue by remember { mutableStateOf(TextFieldValue("")) }
     val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val isKeyboardOpen = imeBottomPx > 0
+    var isCommandInputFocused by remember { mutableStateOf(false) }
+
     val guidedSteps = remember { BeginnerAcademyRepository.getTerminalGuidedSteps() }
     var consecutiveFailures by remember { mutableIntStateOf(0) }
     var lastProcessedEntryId by remember { mutableStateOf(uiState.terminalHistory.lastOrNull()?.id ?: -1L) }
@@ -936,6 +965,17 @@ private fun SimulatedTerminalPane(
         )
     }
 
+    fun submitCurrentCommand() {
+        val raw = commandFieldValue.text
+        if (raw.isNotBlank()) {
+            onExecuteCommand(raw)
+            commandFieldValue = TextFieldValue("")
+            coroutineScope.launch {
+                listState.animateScrollToItem(uiState.terminalHistory.size)
+            }
+        }
+    }
+
     LaunchedEffect(uiState.pendingTerminalCommand) {
         if (uiState.pendingTerminalCommand.isNotBlank()) {
             val cmd = uiState.pendingTerminalCommand
@@ -944,9 +984,10 @@ private fun SimulatedTerminalPane(
         }
     }
 
+    // Auto-scroll to the bottom anchor whenever terminal output updates
     LaunchedEffect(uiState.terminalHistory.size, uiState.terminalHistory.lastOrNull()?.id) {
         if (uiState.terminalHistory.isNotEmpty()) {
-            listState.animateScrollToItem(uiState.terminalHistory.lastIndex)
+            listState.animateScrollToItem(uiState.terminalHistory.size)
             val latest = uiState.terminalHistory.last()
             if (latest.id != lastProcessedEntryId) {
                 lastProcessedEntryId = latest.id
@@ -972,368 +1013,410 @@ private fun SimulatedTerminalPane(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        // 1. Single compact status header: environment + IP + "Ver guía" button
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(SpanStyle(color = CyberCyan, fontWeight = FontWeight.SemiBold)) {
-                        append("Entorno Simulado · CasaLab_WiFi · ")
-                    }
-                    withStyle(
-                        SpanStyle(
-                            color = CyberGreen,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold
-                        )
-                    ) {
-                        append("192.168.1.10")
-                    }
-                },
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 6.dp)
-            )
-            OutlinedButton(
-                onClick = { showGuideDialog = true },
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("terminal_guided_toggle"),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.6f))
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Explore,
-                    contentDescription = "Ver guía de terminal",
-                    tint = CyberCyan,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "Ver guía",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = CyberCyan,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+    // Auto-scroll to the latest terminal line whenever input gains focus or IME height animates
+    LaunchedEffect(isCommandInputFocused, imeBottomPx) {
+        if ((isCommandInputFocused || isKeyboardOpen) && uiState.terminalHistory.isNotEmpty()) {
+            listState.scrollToItem(uiState.terminalHistory.size)
+            delay(120)
+            listState.animateScrollToItem(uiState.terminalHistory.size)
         }
+    }
 
-        // 2. Protagonist Terminal Output Area (takes all remaining vertical space, min 160dp)
-        Surface(
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 160.dp)
-                .fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = Color(0xFF060A0E),
-            border = BorderStroke(1.dp, CyberBorder)
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 12.dp,
-                        end = 12.dp,
-                        top = 10.dp,
-                        bottom = if (autoHelpDiagnostic != null) 46.dp else 10.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = CyberBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(CyberBackground)
+                    .padding(top = 4.dp)
+            ) {
+                // Single merged horizontal-scroll row: quick commands + symbol shortcuts
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(uiState.terminalHistory, key = { it.id }) { entry ->
-                        Column {
-                            Text(
-                                text = "estudiante@cyberlab:~$ ${entry.command}",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = CyberCyan
-                            )
-                            if (entry.output.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = entry.output,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 17.sp),
-                                    color = if (entry.isError) CyberRed else CyberGreen
-                                )
+                    quickCommands.forEach { cmd ->
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clickable {
+                                    onExecuteCommand(cmd)
+                                    coroutineScope.launch {
+                                        listState.animateScrollToItem(uiState.terminalHistory.size)
+                                    }
+                                }
+                                .testTag("quick_cmd_${cmd.substringBefore(' ')}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                modifier = Modifier.height(30.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                color = CyberSurface,
+                                border = BorderStroke(1.dp, CyberGreen.copy(alpha = 0.45f))
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 9.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = cmd,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CyberGreen,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
-                // Compact floating auto-help pill inside terminal viewport (never crushes output)
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = autoHelpDiagnostic != null,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                ) {
-                    autoHelpDiagnostic?.let {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = CyberAmberContainer.copy(alpha = 0.95f),
-                            border = BorderStroke(1.dp, CyberAmber.copy(alpha = 0.8f)),
+                    // Subtle divider between runnable commands and editable symbols
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(20.dp)
+                            .background(CyberBorder)
+                    )
+
+                    compactSymbols.forEach { item ->
+                        Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { showAutoHelpDialog = true }
-                                .testTag("terminal_auto_help_chip")
+                                .heightIn(min = 48.dp)
+                                .clickable {
+                                    commandFieldValue = if (item.label == "TAB") {
+                                        autocompleteTerminalTab(commandFieldValue)
+                                    } else {
+                                        insertAtSelection(commandFieldValue, item)
+                                    }
+                                }
+                                .testTag("shortcut_key_${item.label}"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            Surface(
+                                modifier = Modifier.height(30.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                color = CyberSurfaceElevated,
+                                border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.45f))
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Lightbulb,
-                                    contentDescription = "Ver ayuda automática",
-                                    tint = CyberAmber,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = "Ver ayuda",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = CyberAmber
-                                )
-                                IconButton(
-                                    onClick = {
-                                        consecutiveFailures = 0
-                                        autoHelpDiagnostic = null
-                                    },
-                                    modifier = Modifier.testTag("terminal_auto_help_dismiss")
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 9.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Cerrar ayuda automática",
-                                        tint = CyberAmber,
-                                        modifier = Modifier.size(14.dp)
+                                    Text(
+                                        text = item.label,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = CyberCyan,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
                         }
                     }
                 }
-            }
-        }
 
-        // 3. Single merged horizontal-scroll row: quick commands + symbol shortcuts
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            quickCommands.forEach { cmd ->
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clickable { onExecuteCommand(cmd) }
-                        .testTag("quick_cmd_${cmd.substringBefore(' ')}"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Surface(
-                        modifier = Modifier.height(30.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        color = CyberSurface,
-                        border = BorderStroke(1.dp, CyberGreen.copy(alpha = 0.45f))
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = cmd,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = CyberGreen,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Subtle divider between runnable commands and editable symbols
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(20.dp)
-                    .background(CyberBorder)
-            )
-
-            compactSymbols.forEach { item ->
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clickable {
-                            commandFieldValue = if (item.label == "TAB") {
-                                autocompleteTerminalTab(commandFieldValue)
-                            } else {
-                                insertAtSelection(commandFieldValue, item)
-                            }
-                        }
-                        .testTag("shortcut_key_${item.label}"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Surface(
-                        modifier = Modifier.height(30.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        color = CyberSurfaceElevated,
-                        border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.45f))
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = item.label,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = CyberCyan,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Tight command input bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(CyberSurface)
-                .border(1.dp, CyberGreen.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                .padding(start = 10.dp, end = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "$",
-                fontFamily = JetBrainsMonoFontFamily,
-                style = MaterialTheme.typography.titleMedium,
-                color = CyberGreen
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Box(modifier = Modifier.weight(1f)) {
-                if (commandFieldValue.text.isEmpty()) {
-                    Text(
-                        text = "nmap 192.168.1.0/24",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                BasicTextField(
-                    value = commandFieldValue,
-                    onValueChange = { commandFieldValue = it },
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 14.sp,
-                        color = CyberTextPrimary
-                    ),
-                    cursorBrush = SolidColor(CyberGreen),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(
-                        onSend = {
-                            if (commandFieldValue.text.isNotBlank()) {
-                                onExecuteCommand(commandFieldValue.text)
-                                commandFieldValue = TextFieldValue("")
-                            }
-                        }
-                    ),
+                // Fixed command input bar pinned right above the virtual keyboard
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("terminal_command_input")
-                )
-            }
-            IconButton(
-                onClick = {
-                    if (commandFieldValue.text.isNotBlank()) {
-                        onExecuteCommand(commandFieldValue.text)
-                        commandFieldValue = TextFieldValue("")
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CyberSurface)
+                        .border(
+                            1.dp,
+                            if (isCommandInputFocused) CyberGreen else CyberGreen.copy(alpha = 0.55f),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "estudiante@cyberlab:~$",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = CyberGreen,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            if (commandFieldValue.text.isEmpty()) {
+                                Text(
+                                    text = "nmap 192.168.1.0/24",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = commandFieldValue,
+                                onValueChange = { commandFieldValue = it },
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 14.sp,
+                                    color = CyberTextPrimary
+                                ),
+                                cursorBrush = SolidColor(CyberGreen),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                keyboardActions = KeyboardActions(
+                                    onSend = { submitCurrentCommand() }
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { state ->
+                                        isCommandInputFocused = state.isFocused
+                                    }
+                                    .testTag("terminal_command_input")
+                            )
+                        }
                     }
-                },
-                modifier = Modifier.testTag("terminal_execute_button")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Send,
-                    contentDescription = "Ejecutar comando",
-                    tint = CyberGreen
-                )
+                    IconButton(
+                        onClick = { submitCurrentCommand() },
+                        modifier = Modifier.testTag("terminal_execute_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "Ejecutar comando",
+                            tint = CyberGreen
+                        )
+                    }
+                }
+
+                // Secondary actions row collapses while keyboard is open so the prompt stays glued to the keyboard
+                AnimatedVisibility(visible = !isKeyboardOpen) {
+                    val termuxReadyCommand = commandFieldValue.text.trim().ifBlank {
+                        uiState.activeLessonLab?.expectedCommand?.takeIf { it.isNotBlank() }
+                            ?: uiState.terminalHistory.lastOrNull()?.command
+                                ?.takeIf { it.isNotBlank() && it.lowercase() !in setOf("help", "clear") }
+                            ?: "nmap 192.168.1.0/24"
+                    }
+                    val activeLabTitle = uiState.activeLessonLab?.lessonTitle ?: "Práctica Terminal Linux"
+                    val activeLabGoal = uiState.activeLessonLab?.objective
+                        ?: "Auditar la red CasaLab_WiFi 192.168.1.0/24 con comandos éticos de Linux."
+                    val lastCmdAttempt = commandFieldValue.text.trim().ifBlank {
+                        uiState.terminalHistory.lastOrNull()?.command.orEmpty()
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RunInTermuxButton(
+                            command = termuxReadyCommand,
+                            onRunInTermux = onRunInTermux,
+                            modifier = Modifier.weight(1f),
+                            label = "Termux",
+                            testTag = "terminal_run_in_termux_button",
+                            compact = true
+                        )
+                        SocraticTutorButton(
+                            context = SocraticChallengeContext(
+                                challengeId = uiState.activeLessonLab?.lessonId ?: "linux_terminal_general",
+                                domain = "Linux",
+                                title = activeLabTitle,
+                                goal = activeLabGoal,
+                                userAttempt = lastCmdAttempt
+                            ),
+                            apiKey = uiState.userGeminiApiKey,
+                            onOpenSettings = onOpenProfileSettings,
+                            onWeakPointLogged = onLogWeakPoint,
+                            modifier = Modifier.weight(1f),
+                            label = "Pista IA",
+                            testTag = "terminal_socratic_hint_button",
+                            compact = true
+                        )
+                        SaveWriteupButton(
+                            labTitle = activeLabTitle,
+                            category = "Linux",
+                            onSaveWriteup = onSaveWriteup,
+                            modifier = Modifier.weight(1f),
+                            label = "Bitácora",
+                            testTag = "terminal_save_writeup_button",
+                            compact = true
+                        )
+                    }
+                }
             }
         }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // 5. Single compact row: Termux Real | Pista IA | Bitácora
-        val termuxReadyCommand = commandFieldValue.text.trim().ifBlank {
-            uiState.activeLessonLab?.expectedCommand?.takeIf { it.isNotBlank() }
-                ?: uiState.terminalHistory.lastOrNull()?.command
-                    ?.takeIf { it.isNotBlank() && it.lowercase() !in setOf("help", "clear") }
-                ?: "nmap 192.168.1.0/24"
-        }
-        val activeLabTitle = uiState.activeLessonLab?.lessonTitle ?: "Práctica Terminal Linux"
-        val activeLabGoal = uiState.activeLessonLab?.objective
-            ?: "Auditar la red CasaLab_WiFi 192.168.1.0/24 con comandos éticos de Linux."
-        val lastCmdAttempt = commandFieldValue.text.trim().ifBlank {
-            uiState.terminalHistory.lastOrNull()?.command.orEmpty()
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+    ) { scaffoldPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(scaffoldPadding)
         ) {
-            RunInTermuxButton(
-                command = termuxReadyCommand,
-                onRunInTermux = onRunInTermux,
-                modifier = Modifier.weight(1f),
-                label = "Termux",
-                testTag = "terminal_run_in_termux_button",
-                compact = true
-            )
-            SocraticTutorButton(
-                context = SocraticChallengeContext(
-                    challengeId = uiState.activeLessonLab?.lessonId ?: "linux_terminal_general",
-                    domain = "Linux",
-                    title = activeLabTitle,
-                    goal = activeLabGoal,
-                    userAttempt = lastCmdAttempt
-                ),
-                apiKey = uiState.userGeminiApiKey,
-                onOpenSettings = onOpenProfileSettings,
-                onWeakPointLogged = onLogWeakPoint,
-                modifier = Modifier.weight(1f),
-                label = "Pista IA",
-                testTag = "terminal_socratic_hint_button",
-                compact = true
-            )
-            SaveWriteupButton(
-                labTitle = activeLabTitle,
-                category = "Linux",
-                onSaveWriteup = onSaveWriteup,
-                modifier = Modifier.weight(1f),
-                label = "Bitácora",
-                testTag = "terminal_save_writeup_button",
-                compact = true
-            )
+            // 1. Single compact status header: environment + IP + "Ver guía" button
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(color = CyberCyan, fontWeight = FontWeight.SemiBold)) {
+                            append("Entorno Simulado · CasaLab_WiFi · ")
+                        }
+                        withStyle(
+                            SpanStyle(
+                                color = CyberGreen,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold
+                            )
+                        ) {
+                            append("192.168.1.10")
+                        }
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 6.dp)
+                )
+                OutlinedButton(
+                    onClick = { showGuideDialog = true },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("terminal_guided_toggle"),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.6f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Explore,
+                        contentDescription = "Ver guía de terminal",
+                        tint = CyberCyan,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Ver guía",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = CyberCyan,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+
+            // 2. Protagonist Terminal Output Area (always visible above fixed command bar)
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = if (isKeyboardOpen) 88.dp else 160.dp)
+                    .fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF060A0E),
+                border = BorderStroke(1.dp, CyberBorder)
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 12.dp,
+                            end = 12.dp,
+                            top = 10.dp,
+                            bottom = if (autoHelpDiagnostic != null) 46.dp else 10.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(uiState.terminalHistory, key = { it.id }) { entry ->
+                            Column {
+                                Text(
+                                    text = "estudiante@cyberlab:~$ ${entry.command}",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = CyberCyan
+                                )
+                                if (entry.output.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = entry.output,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        style = MaterialTheme.typography.labelSmall.copy(lineHeight = 17.sp),
+                                        color = if (entry.isError) CyberRed else CyberGreen
+                                    )
+                                }
+                            }
+                        }
+                        item(key = "terminal_bottom_anchor") {
+                            Spacer(modifier = Modifier.height(1.dp))
+                        }
+                    }
+
+                    // Compact floating auto-help pill inside terminal viewport (never crushes output)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = autoHelpDiagnostic != null,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                    ) {
+                        autoHelpDiagnostic?.let {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = CyberAmberContainer.copy(alpha = 0.95f),
+                                border = BorderStroke(1.dp, CyberAmber.copy(alpha = 0.8f)),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { showAutoHelpDialog = true }
+                                    .testTag("terminal_auto_help_chip")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Lightbulb,
+                                        contentDescription = "Ver ayuda automática",
+                                        tint = CyberAmber,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "Ver ayuda",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = CyberAmber
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            consecutiveFailures = 0
+                                            autoHelpDiagnostic = null
+                                        },
+                                        modifier = Modifier.testTag("terminal_auto_help_dismiss")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Cerrar ayuda automática",
+                                            tint = CyberAmber,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1487,6 +1570,7 @@ private fun SimulatedTerminalPane(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun PythonRunnerPane(
     uiState: CyberLabUiState,
@@ -1509,6 +1593,16 @@ private fun PythonRunnerPane(
 ) {
     var codeFieldValue by remember { mutableStateOf(TextFieldValue(uiState.pythonCode)) }
     val guidedSteps = remember { BeginnerAcademyRepository.getPythonGuidedSteps() }
+    val paneScrollState = rememberScrollState()
+    val editorScrollState = rememberScrollState()
+    val outputScrollState = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val isKeyboardOpen = imeBottomPx > 0
+    var isCodeEditorFocused by remember { mutableStateOf(false) }
+    val editorBringIntoViewRequester = remember { BringIntoViewRequester() }
+    val outputBringIntoViewRequester = remember { BringIntoViewRequester() }
 
     LaunchedEffect(uiState.pythonCode) {
         if (codeFieldValue.text != uiState.pythonCode) {
@@ -1519,250 +1613,375 @@ private fun PythonRunnerPane(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Motor Local Offline (Skulpt)",
-                style = MaterialTheme.typography.labelMedium,
-                color = CyberCyan
-            )
-            StatusBadge(
-                text = if (skulptReady) "Listo sin internet" else "Cargando motor...",
-                accentColor = if (skulptReady) CyberGreen else CyberCyan,
-                containerColor = if (skulptReady) CyberGreenContainer else CyberCyanContainer
-            )
+    // Keep Python editor scrolled into view when keyboard opens or editor gains focus
+    LaunchedEffect(isCodeEditorFocused, imeBottomPx) {
+        if (isCodeEditorFocused) {
+            delay(100)
+            editorBringIntoViewRequester.bringIntoView()
+            editorScrollState.animateScrollTo(editorScrollState.maxValue)
         }
+    }
 
-        ConsoleGuidedModePanel(
-            title = "Modo Guiado Python (Principiantes)",
-            steps = guidedSteps,
-            insertButtonLabel = "Cargar ejemplo",
-            tagPrefix = "python_guided",
-            onInsertSample = { sample ->
-                codeFieldValue = TextFieldValue(sample, TextRange(sample.length))
-                onUpdateCode(sample)
-            },
-            onAskMentor = {
-                onAskMentorHelp(
-                    "Estoy empezando desde cero en la consola Python (Skulpt) de CyberLab. Explícame paso a paso y en lenguaje sencillo cómo funcionan las variables, bucles for y hashlib para ciberseguridad defensiva."
-                )
-            }
-        )
-
-        val selectedTemplate = remember(uiState.pythonCode, uiState.pythonTemplates) {
-            uiState.pythonTemplates.find { it.code.trim() == uiState.pythonCode.trim() }
+    // Auto-scroll Python output console to the latest line whenever new output arrives
+    LaunchedEffect(uiState.pythonOutput, uiState.isPythonRunning) {
+        if (uiState.pythonOutput.isNotBlank()) {
+            outputScrollState.animateScrollTo(outputScrollState.maxValue)
         }
+    }
 
-        PythonTemplateSelectorCard(
-            templates = uiState.pythonTemplates,
-            selectedTemplate = selectedTemplate,
-            onSelectTemplate = onSelectTemplate
-        )
-
-        PythonAiGeneratorCard(
-            prompt = uiState.pythonAiPrompt,
-            isGenerating = uiState.isGeneratingPythonScript,
-            statusMessage = uiState.pythonAiStatusMessage,
-            isError = uiState.pythonAiIsError,
-            hasApiKey = uiState.userGeminiApiKey.isNotBlank(),
-            onPromptChange = onUpdateAiPrompt,
-            onGenerate = onGenerateWithAi,
-            onOpenSettings = onOpenProfileSettings
-        )
-
-        // Keyboard Accessory Bar right above Python Code Editor
-        KeyboardAccessoryBar(
-            shortcuts = PythonShortcuts,
-            onShortcutTap = { item ->
-                val updated = insertAtSelection(codeFieldValue, item)
-                codeFieldValue = updated
-                onUpdateCode(updated.text)
-            }
-        )
-
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 210.dp, max = 300.dp),
-            shape = RoundedCornerShape(14.dp),
-            color = Color(0xFF060A0E),
-            border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.45f))
-        ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                    text = "# ${uiState.activePythonScriptTitle} (Skulpt offline · Termux python3)",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    BasicTextField(
-                        value = codeFieldValue,
-                        onValueChange = { updated ->
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = CyberBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(CyberBackground)
+                    .padding(top = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (isKeyboardOpen) {
+                    // Slim single-row bar directly above the virtual keyboard: Run button + Python symbols
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = {
+                                onRunCode()
+                                coroutineScope.launch {
+                                    delay(80)
+                                    outputBringIntoViewRequester.bringIntoView()
+                                    outputScrollState.animateScrollTo(outputScrollState.maxValue)
+                                }
+                            },
+                            enabled = skulptReady && !uiState.isPythonRunning,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("run_python_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = CyberGreen,
+                                contentColor = CyberBackground
+                            )
+                        ) {
+                            if (uiState.isPythonRunning) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                    color = CyberBackground
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = stringResource(id = R.string.cd_run_python),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Ejecutar",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        KeyboardAccessoryBar(
+                            shortcuts = PythonShortcuts,
+                            onShortcutTap = { item ->
+                                val updated = insertAtSelection(codeFieldValue, item)
+                                codeFieldValue = updated
+                                onUpdateCode(updated.text)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                } else {
+                    KeyboardAccessoryBar(
+                        shortcuts = PythonShortcuts,
+                        onShortcutTap = { item ->
+                            val updated = insertAtSelection(codeFieldValue, item)
                             codeFieldValue = updated
                             onUpdateCode(updated.text)
-                        },
-                        textStyle = TextStyle(
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
-                            color = CyberTextPrimary
-                        ),
-                        cursorBrush = SolidColor(CyberGreen),
+                        }
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                onRunCode()
+                                coroutineScope.launch {
+                                    delay(80)
+                                    outputBringIntoViewRequester.bringIntoView()
+                                    outputScrollState.animateScrollTo(outputScrollState.maxValue)
+                                }
+                            },
+                            enabled = skulptReady && !uiState.isPythonRunning,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("run_python_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = CyberGreen,
+                                contentColor = CyberBackground
+                            )
+                        ) {
+                            if (uiState.isPythonRunning) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = CyberBackground
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = stringResource(id = R.string.cd_run_python),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Ejecutar Skulpt",
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onAskMentorReview,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("review_python_mentor_button"),
+                            border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.6f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = CyberCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Revisar con IA",
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                                textAlign = TextAlign.Center,
+                                color = CyberCyan
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    ) { scaffoldPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(scaffoldPadding)
+                .verticalScroll(paneScrollState),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Motor Local Offline (Skulpt)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = CyberCyan
+                )
+                StatusBadge(
+                    text = if (skulptReady) "Listo sin internet" else "Cargando motor...",
+                    accentColor = if (skulptReady) CyberGreen else CyberCyan,
+                    containerColor = if (skulptReady) CyberGreenContainer else CyberCyanContainer
+                )
+            }
+
+            ConsoleGuidedModePanel(
+                title = "Modo Guiado Python (Principiantes)",
+                steps = guidedSteps,
+                insertButtonLabel = "Cargar ejemplo",
+                tagPrefix = "python_guided",
+                onInsertSample = { sample ->
+                    codeFieldValue = TextFieldValue(sample, TextRange(sample.length))
+                    onUpdateCode(sample)
+                },
+                onAskMentor = {
+                    onAskMentorHelp(
+                        "Estoy empezando desde cero en la consola Python (Skulpt) de CyberLab. Explícame paso a paso y en lenguaje sencillo cómo funcionan las variables, bucles for y hashlib para ciberseguridad defensiva."
+                    )
+                }
+            )
+
+            val selectedTemplate = remember(uiState.pythonCode, uiState.pythonTemplates) {
+                uiState.pythonTemplates.find { it.code.trim() == uiState.pythonCode.trim() }
+            }
+
+            PythonTemplateSelectorCard(
+                templates = uiState.pythonTemplates,
+                selectedTemplate = selectedTemplate,
+                onSelectTemplate = onSelectTemplate
+            )
+
+            PythonAiGeneratorCard(
+                prompt = uiState.pythonAiPrompt,
+                isGenerating = uiState.isGeneratingPythonScript,
+                statusMessage = uiState.pythonAiStatusMessage,
+                isError = uiState.pythonAiIsError,
+                hasApiKey = uiState.userGeminiApiKey.isNotBlank(),
+                onPromptChange = onUpdateAiPrompt,
+                onGenerate = onGenerateWithAi,
+                onOpenSettings = onOpenProfileSettings
+            )
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(
+                        min = if (isKeyboardOpen) 140.dp else 200.dp,
+                        max = if (isKeyboardOpen) 210.dp else 300.dp
+                    )
+                    .bringIntoViewRequester(editorBringIntoViewRequester),
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF060A0E),
+                border = BorderStroke(
+                    1.dp,
+                    if (isCodeEditorFocused) CyberGreen else CyberCyan.copy(alpha = 0.45f)
+                )
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = "# ${uiState.activePythonScriptTitle} (Skulpt offline · Termux python3)",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(editorScrollState)
+                    ) {
+                        BasicTextField(
+                            value = codeFieldValue,
+                            onValueChange = { updated ->
+                                codeFieldValue = updated
+                                onUpdateCode(updated.text)
+                            },
+                            textStyle = TextStyle(
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                color = CyberTextPrimary
+                            ),
+                            cursorBrush = SolidColor(CyberGreen),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { state ->
+                                    isCodeEditorFocused = state.isFocused
+                                }
+                                .testTag("python_code_editor")
+                        )
+                    }
+                }
+            }
+
+            // Python console output right below the editor with automatic scroll to latest line
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 110.dp, max = 210.dp)
+                    .bringIntoViewRequester(outputBringIntoViewRequester),
+                shape = RoundedCornerShape(14.dp),
+                color = CyberSurfaceElevated,
+                border = BorderStroke(
+                    1.dp,
+                    if (uiState.pythonHasError) CyberRed.copy(alpha = 0.7f) else CyberBorder
+                )
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = if (uiState.pythonHasError) "Salida (Error detectado)" else "Salida de Consola Python (Skulpt)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (uiState.pythonHasError) CyberRed else CyberCyan
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("python_code_editor")
-                    )
+                            .verticalScroll(outputScrollState)
+                    ) {
+                        Text(
+                            text = uiState.pythonOutput,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall.copy(lineHeight = 18.sp),
+                            color = if (uiState.pythonHasError) CyberRed else CyberGreen,
+                            modifier = Modifier.testTag("python_output_text")
+                        )
+                    }
                 }
             }
-        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Button(
-                onClick = onRunCode,
-                enabled = skulptReady && !uiState.isPythonRunning,
-                modifier = Modifier
-                    .weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .testTag("run_python_button"),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CyberGreen,
-                    contentColor = CyberBackground
-                )
+            RunInTermuxButton(
+                command = TermuxBridge.buildPythonTermuxCommand(uiState.pythonCode),
+                onRunInTermux = onRunInTermux,
+                modifier = Modifier.fillMaxWidth(),
+                label = "▶ Ejecutar en Termux Real (python3)",
+                testTag = "python_run_in_termux_button"
+            )
+
+            val pyTitle = uiState.activeCtfMission?.title
+                ?: uiState.activeLessonLab?.lessonTitle
+                ?: uiState.activePythonScriptTitle
+            val pyGoal = uiState.activeLessonLab?.objective
+                ?: uiState.activeCtfMission?.let { "Resolver el reto CTF Python '${it.title}' sin errores." }
+                ?: "Escribir y depurar el script defensivo '${uiState.activePythonScriptTitle}' en Python 3."
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (uiState.isPythonRunning) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = CyberBackground
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = stringResource(id = R.string.cd_run_python),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Ejecutar Skulpt")
-            }
-
-            OutlinedButton(
-                onClick = onAskMentorReview,
-                modifier = Modifier
-                    .weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .testTag("review_python_mentor_button"),
-                border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.6f))
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = null,
-                    tint = CyberCyan,
-                    modifier = Modifier.size(18.dp)
+                SocraticTutorButton(
+                    context = SocraticChallengeContext(
+                        challengeId = uiState.activeCtfMission?.ctfId
+                            ?: uiState.activeLessonLab?.lessonId
+                            ?: "python_${uiState.activePythonScriptTitle}",
+                        domain = "Python",
+                        title = pyTitle,
+                        goal = pyGoal,
+                        userAttempt = uiState.pythonCode.take(260)
+                    ),
+                    apiKey = uiState.userGeminiApiKey,
+                    onOpenSettings = onOpenProfileSettings,
+                    onWeakPointLogged = onLogWeakPoint,
+                    label = "🧠 Pista IA",
+                    testTag = "python_socratic_hint_button"
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Revisar con IA", color = CyberCyan)
-            }
-        }
-
-        RunInTermuxButton(
-            command = TermuxBridge.buildPythonTermuxCommand(uiState.pythonCode),
-            onRunInTermux = onRunInTermux,
-            modifier = Modifier.fillMaxWidth(),
-            label = "▶ Ejecutar en Termux Real (python3)",
-            testTag = "python_run_in_termux_button"
-        )
-
-        val pyTitle = uiState.activeCtfMission?.title
-            ?: uiState.activeLessonLab?.lessonTitle
-            ?: uiState.activePythonScriptTitle
-        val pyGoal = uiState.activeLessonLab?.objective
-            ?: uiState.activeCtfMission?.let { "Resolver el reto CTF Python '${it.title}' sin errores." }
-            ?: "Escribir y depurar el script defensivo '${uiState.activePythonScriptTitle}' en Python 3."
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SocraticTutorButton(
-                context = SocraticChallengeContext(
-                    challengeId = uiState.activeCtfMission?.ctfId
-                        ?: uiState.activeLessonLab?.lessonId
-                        ?: "python_${uiState.activePythonScriptTitle}",
-                    domain = "Python",
-                    title = pyTitle,
-                    goal = pyGoal,
-                    userAttempt = uiState.pythonCode.take(260)
-                ),
-                apiKey = uiState.userGeminiApiKey,
-                onOpenSettings = onOpenProfileSettings,
-                onWeakPointLogged = onLogWeakPoint,
-                modifier = Modifier.weight(1f),
-                label = "🧠 Pista IA",
-                testTag = "python_socratic_hint_button"
-            )
-            SaveWriteupButton(
-                labTitle = pyTitle,
-                category = "Python",
-                onSaveWriteup = onSaveWriteup,
-                modifier = Modifier.weight(1f),
-                label = "📓 Bitácora",
-                testTag = "python_save_writeup_button"
-            )
-        }
-
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 120.dp),
-            shape = RoundedCornerShape(14.dp),
-            color = CyberSurfaceElevated,
-            border = BorderStroke(
-                1.dp,
-                if (uiState.pythonHasError) CyberRed.copy(alpha = 0.7f) else CyberBorder
-            )
-        ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                    text = if (uiState.pythonHasError) "Salida (Error detectado)" else "Salida de Consola Python (Skulpt)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (uiState.pythonHasError) CyberRed else CyberCyan
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = uiState.pythonOutput,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 18.sp),
-                    color = if (uiState.pythonHasError) CyberRed else CyberGreen,
-                    modifier = Modifier.testTag("python_output_text")
+                SaveWriteupButton(
+                    labTitle = pyTitle,
+                    category = "Python",
+                    onSaveWriteup = onSaveWriteup,
+                    label = "📓 Bitácora",
+                    testTag = "python_save_writeup_button"
                 )
             }
-        }
 
-        PythonSavedScriptsCard(
-            activeTitle = uiState.activePythonScriptTitle,
-            savedScripts = uiState.savedPythonScripts,
-            onSaveCurrentScript = onSaveCurrentScript,
-            onLoadScript = onLoadSavedScript,
-            onDeleteScript = onDeleteSavedScript
-        )
+            PythonSavedScriptsCard(
+                activeTitle = uiState.activePythonScriptTitle,
+                savedScripts = uiState.savedPythonScripts,
+                onSaveCurrentScript = onSaveCurrentScript,
+                onLoadScript = onLoadSavedScript,
+                onDeleteScript = onDeleteSavedScript
+            )
+            Spacer(modifier = Modifier.height(80.dp))
+        }
     }
 }
 
