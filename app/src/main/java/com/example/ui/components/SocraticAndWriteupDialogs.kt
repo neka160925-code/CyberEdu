@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ai.SocraticChallengeContext
 import com.example.ai.SocraticHintResult
@@ -73,7 +75,8 @@ fun SocraticTutorButton(
     onWeakPointLogged: (MemoryWeakPointItem) -> Unit,
     modifier: Modifier = Modifier,
     label: String = "🧠 Pista del Tutor IA",
-    testTag: String = "socratic_tutor_button"
+    testTag: String = "socratic_tutor_button",
+    compact: Boolean = false
 ) {
     var showDialog by remember { mutableStateOf(false) }
 
@@ -82,6 +85,7 @@ fun SocraticTutorButton(
         modifier = modifier
             .heightIn(min = 48.dp)
             .testTag(testTag),
+        contentPadding = if (compact) PaddingValues(horizontal = 8.dp, vertical = 4.dp) else ButtonDefaults.ContentPadding,
         border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.7f)),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = CyberCyanContainer.copy(alpha = 0.45f),
@@ -92,13 +96,16 @@ fun SocraticTutorButton(
         Icon(
             imageVector = Icons.Default.Psychology,
             contentDescription = "Pista del Tutor IA",
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(if (compact) 16.dp else 18.dp)
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(if (compact) 4.dp else 6.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold
+            style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 
@@ -390,7 +397,8 @@ fun SaveWriteupButton(
     onSaveWriteup: (title: String, category: String, findings: String, defense: String) -> Unit,
     modifier: Modifier = Modifier,
     label: String = "📓 Anotar en Mi Bitácora",
-    testTag: String = "save_writeup_button"
+    testTag: String = "save_writeup_button",
+    compact: Boolean = false
 ) {
     var showDialog by remember { mutableStateOf(false) }
 
@@ -399,6 +407,7 @@ fun SaveWriteupButton(
         modifier = modifier
             .heightIn(min = 48.dp)
             .testTag(testTag),
+        contentPadding = if (compact) PaddingValues(horizontal = 8.dp, vertical = 4.dp) else ButtonDefaults.ContentPadding,
         border = BorderStroke(1.dp, CyberGreen.copy(alpha = 0.65f)),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = CyberGreenContainer.copy(alpha = 0.45f),
@@ -409,13 +418,16 @@ fun SaveWriteupButton(
         Icon(
             imageVector = Icons.Default.EditNote,
             contentDescription = "Anotar en Mi Bitácora Red Team",
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(if (compact) 16.dp else 18.dp)
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(if (compact) 4.dp else 6.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold
+            style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 

@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Button
@@ -68,6 +69,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -86,14 +88,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.ai.SocraticChallengeContext
 import com.example.data.BeginnerAcademyRepository
@@ -359,7 +367,7 @@ fun ConsoleScreen(
             modifier = Modifier
                 .widthIn(max = 780.dp)
                 .fillMaxSize()
-                .padding(16.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier.fillMaxWidth()
@@ -411,7 +419,7 @@ fun ConsoleScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             val activeLab = uiState.activeLessonLab
             if (activeLab != null && uiState.consoleMode != ConsoleMode.GUIDE) {
@@ -421,7 +429,7 @@ fun ConsoleScreen(
                     onRunInTermux = launchInTermux,
                     onDismiss = onDismissActiveLessonLab
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(6.dp))
             }
 
             val activeCtf = uiState.activeCtfMission
@@ -431,7 +439,7 @@ fun ConsoleScreen(
                     onBackToArena = onBackToCtfArena,
                     onDismiss = onDismissActiveCtf
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(6.dp))
             }
 
             when (uiState.consoleMode) {
@@ -547,95 +555,181 @@ private fun ActiveLessonLabBanner(
     onDismiss: () -> Unit
 ) {
     val accent = if (activeLab.isValidated) CyberGreen else CyberCyan
-    val container = if (activeLab.isValidated) CyberGreenContainer.copy(alpha = 0.55f) else CyberCyanContainer.copy(alpha = 0.45f)
+    val container = if (activeLab.isValidated) {
+        CyberGreenContainer.copy(alpha = 0.6f)
+    } else {
+        CyberCyanContainer.copy(alpha = 0.5f)
+    }
+    var showDetailDialog by remember(activeLab.lessonId, activeLab.isValidated) { mutableStateOf(false) }
 
+    // Compact single-line floating bar so the terminal output keeps maximum vertical space
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { showDetailDialog = true }
             .testTag("active_lesson_lab_banner"),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = container,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.65f))
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.7f))
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (activeLab.isValidated) Icons.Default.CheckCircle else Icons.Default.Terminal,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (activeLab.isValidated) "PRÁCTICA VALIDADA · +50 XP" else "MISIÓN DE CLASE",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = accent
-                    )
-                }
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Cerrar objetivo de clase",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-            Text(
-                text = activeLab.lessonTitle,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onBackground
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (activeLab.isValidated) Icons.Default.CheckCircle else Icons.Default.Terminal,
+                contentDescription = if (activeLab.isValidated) "Práctica validada" else "Misión de clase",
+                tint = accent,
+                modifier = Modifier.size(16.dp)
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = if (activeLab.isValidated) activeLab.validationRule.successMessage else "Objetivo: ${activeLab.objective}",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (activeLab.isValidated) CyberGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                text = if (activeLab.isValidated) {
+                    "PRÁCTICA VALIDADA · +50 XP"
+                } else {
+                    "MISIÓN · ${activeLab.lessonTitle}"
+                },
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = accent,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
-            if (!activeLab.isValidated &&
-                activeLab.targetTab == PracticeTarget.TERMINAL &&
-                activeLab.expectedCommand.isNotBlank()
+            TextButton(
+                onClick = if (activeLab.isValidated) onBackToLesson else ({ showDetailDialog = true }),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("back_to_active_lesson_button")
             ) {
-                Spacer(modifier = Modifier.height(8.dp))
-                CommandAnatomyBreakdown(
-                    command = activeLab.expectedCommand,
-                    headerLabel = "Anatomía del comando de esta misión"
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                RunInTermuxButton(
-                    command = activeLab.expectedCommand,
-                    onRunInTermux = onRunInTermux,
-                    modifier = Modifier.fillMaxWidth(),
-                    testTag = "active_lab_run_in_termux_button"
+                Text(
+                    text = if (activeLab.isValidated) "Ir a clase" else "Ver reto",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = accent,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = onBackToLesson,
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("dismiss_active_lesson_lab_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Cerrar objetivo de clase",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+
+    if (showDetailDialog) {
+        Dialog(
+            onDismissRequest = { showDetailDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .testTag("back_to_active_lesson_button"),
+                    .widthIn(max = 520.dp)
+                    .padding(horizontal = 16.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = CyberSurface,
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.7f))
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (activeLab.isValidated) "Volver a la Clase y Hacer Evaluación" else "Volver a la Clase",
-                    color = accent,
-                    style = MaterialTheme.typography.labelMedium
-                )
+                Column(
+                    modifier = Modifier
+                        .padding(16.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (activeLab.isValidated) Icons.Default.CheckCircle else Icons.Default.Terminal,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (activeLab.isValidated) "PRÁCTICA VALIDADA · +50 XP" else "MISIÓN DE CLASE",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = accent
+                            )
+                        }
+                        IconButton(onClick = { showDetailDialog = false }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Cerrar detalle",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = activeLab.lessonTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = CyberTextPrimary
+                    )
+                    Text(
+                        text = if (activeLab.isValidated) activeLab.validationRule.successMessage else "Objetivo: ${activeLab.objective}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (activeLab.isValidated) CyberGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    if (!activeLab.isValidated &&
+                        activeLab.targetTab == PracticeTarget.TERMINAL &&
+                        activeLab.expectedCommand.isNotBlank()
+                    ) {
+                        CommandAnatomyBreakdown(
+                            command = activeLab.expectedCommand,
+                            headerLabel = "Anatomía del comando de esta misión"
+                        )
+                        RunInTermuxButton(
+                            command = activeLab.expectedCommand,
+                            onRunInTermux = {
+                                showDetailDialog = false
+                                onRunInTermux(it)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "active_lab_run_in_termux_button"
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            showDetailDialog = false
+                            onBackToLesson()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize(),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.7f))
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (activeLab.isValidated) "Volver a la Clase y Hacer Evaluación" else "Volver a la Clase",
+                            color = accent,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
             }
         }
     }
@@ -648,84 +742,147 @@ private fun ActiveCtfBanner(
     onDismiss: () -> Unit
 ) {
     val accent = if (mission.isSolved) CyberGreen else CyberAmber
-    val container = if (mission.isSolved) CyberGreenContainer.copy(alpha = 0.55f) else CyberAmberContainer.copy(alpha = 0.35f)
+    val container = if (mission.isSolved) {
+        CyberGreenContainer.copy(alpha = 0.6f)
+    } else {
+        CyberAmberContainer.copy(alpha = 0.4f)
+    }
+    var showDetailDialog by remember(mission.ctfId, mission.isSolved) { mutableStateOf(false) }
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { showDetailDialog = true }
             .testTag("active_ctf_banner"),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = container,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.7f))
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (mission.isSolved) Icons.Default.CheckCircle else Icons.Default.Flag,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (mission.isSolved) "¡BANDERA! ${mission.expectedFlag}" else "CTF · ${mission.title}",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = accent,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                onClick = if (mission.isSolved) onBackToArena else ({ showDetailDialog = true }),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("back_to_ctf_arena_button")
             ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (mission.isSolved) Icons.Default.CheckCircle else Icons.Default.Flag,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (mission.isSolved) "¡BANDERA CAPTURADA!" else "RETO CTF · ${mission.categoryLabel.uppercase()}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = accent
-                    )
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Cerrar reto CTF activo",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                Text(
+                    text = if (mission.isSolved) "Volver" else "Ver reto",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = accent,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
-            Text(
-                text = mission.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = if (mission.isSolved) {
-                    "Validada automáticamente: ${mission.expectedFlag}"
-                } else {
-                    "Ejecuta tu script Python para imprimir la bandera FLAG{...}; se validará y guardará automáticamente."
-                },
-                fontFamily = if (mission.isSolved) JetBrainsMonoFontFamily else MaterialTheme.typography.bodySmall.fontFamily,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (mission.isSolved) CyberGreen else MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = onBackToArena,
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Cerrar reto CTF activo",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+
+    if (showDetailDialog) {
+        Dialog(
+            onDismissRequest = { showDetailDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .testTag("back_to_ctf_arena_button"),
+                    .widthIn(max = 520.dp)
+                    .padding(horizontal = 16.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = CyberSurface,
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.7f))
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (mission.ctfId.startsWith("pc_")) {
-                        if (mission.isSolved) "Volver a Sandbox Pentest (Llenar Ficha Ética)" else "Volver a Sandbox Pentest"
-                    } else {
-                        if (mission.isSolved) "Volver a Arena CTF (Siguiente Reto)" else "Volver a Arena CTF"
-                    },
-                    color = accent,
-                    style = MaterialTheme.typography.labelMedium
-                )
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (mission.isSolved) "¡BANDERA CAPTURADA!" else "RETO CTF · ${mission.categoryLabel.uppercase()}",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = accent
+                        )
+                        IconButton(onClick = { showDetailDialog = false }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Cerrar detalle CTF",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = mission.title,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = CyberTextPrimary
+                    )
+                    Text(
+                        text = if (mission.isSolved) {
+                            "Validada automáticamente: ${mission.expectedFlag}"
+                        } else {
+                            "Ejecuta tu script Python para imprimir la bandera FLAG{...}; se validará y guardará automáticamente."
+                        },
+                        fontFamily = if (mission.isSolved) JetBrainsMonoFontFamily else MaterialTheme.typography.bodySmall.fontFamily,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (mission.isSolved) CyberGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            showDetailDialog = false
+                            onBackToArena()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize(),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.7f))
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (mission.ctfId.startsWith("pc_")) {
+                                if (mission.isSolved) "Volver a Sandbox Pentest (Llenar Ficha Ética)" else "Volver a Sandbox Pentest"
+                            } else {
+                                if (mission.isSolved) "Volver a Arena CTF (Siguiente Reto)" else "Volver a Arena CTF"
+                            },
+                            color = accent,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
             }
         }
     }
@@ -749,6 +906,8 @@ private fun SimulatedTerminalPane(
     var consecutiveFailures by remember { mutableIntStateOf(0) }
     var lastProcessedEntryId by remember { mutableStateOf(uiState.terminalHistory.lastOrNull()?.id ?: -1L) }
     var autoHelpDiagnostic by remember { mutableStateOf<FriendlyCommandDiagnostic?>(null) }
+    var showGuideDialog by remember { mutableStateOf(false) }
+    var showAutoHelpDialog by remember { mutableStateOf(false) }
 
     val quickCommands = remember {
         listOf(
@@ -761,6 +920,19 @@ private fun SimulatedTerminalPane(
             "grep FAIL auth.log",
             "help",
             "clear"
+        )
+    }
+
+    val compactSymbols = remember {
+        listOf(
+            KeyboardShortcutItem("TAB", "    "),
+            KeyboardShortcutItem("/", "/"),
+            KeyboardShortcutItem("-", "-"),
+            KeyboardShortcutItem("=", "="),
+            KeyboardShortcutItem(":", ":"),
+            KeyboardShortcutItem("()", "()", cursorOffsetInside = 1),
+            KeyboardShortcutItem("[]", "[]", cursorOffsetInside = 1),
+            KeyboardShortcutItem("{}", "{}", cursorOffsetInside = 1)
         )
     }
 
@@ -794,111 +966,245 @@ private fun SimulatedTerminalPane(
                 } else {
                     consecutiveFailures = 0
                     autoHelpDiagnostic = null
+                    showAutoHelpDialog = false
                 }
             }
         }
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxSize()) {
+        // 1. Single compact status header: environment + IP + "Ver guía" button
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Entorno Simulado · CasaLab_WiFi",
-                style = MaterialTheme.typography.labelMedium,
-                color = CyberCyan
-            )
-            StatusBadge(
-                text = "192.168.1.10",
-                accentColor = CyberGreen,
-                containerColor = CyberGreenContainer
-            )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        ConsoleGuidedModePanel(
-            title = "Modo Guiado Terminal (Principiantes)",
-            steps = guidedSteps,
-            insertButtonLabel = "Insertar comando",
-            tagPrefix = "terminal_guided",
-            showCommandAnatomy = true,
-            onInsertSample = { sample ->
-                commandFieldValue = TextFieldValue(sample, TextRange(sample.length))
-            },
-            onRunInTermux = onRunInTermux,
-            onAskMentor = {
-                onAskMentorHelp(
-                    "Soy principiante usando la Terminal Linux simulada de CyberLab. Explícame de forma sencilla qué hacen los comandos ifconfig, nmap y grep en una red doméstica autorizada."
-                )
-            }
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            quickCommands.forEach { cmd ->
-                FilterChip(
-                    selected = false,
-                    onClick = { onExecuteCommand(cmd) },
-                    label = {
-                        Text(
-                            text = cmd,
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(color = CyberCyan, fontWeight = FontWeight.SemiBold)) {
+                        append("Entorno Simulado · CasaLab_WiFi · ")
+                    }
+                    withStyle(
+                        SpanStyle(
+                            color = CyberGreen,
                             fontFamily = JetBrainsMonoFontFamily,
-                            style = MaterialTheme.typography.labelSmall
+                            fontWeight = FontWeight.Bold
                         )
-                    },
-                    modifier = Modifier.testTag("quick_cmd_${cmd.substringBefore(' ')}"),
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = CyberSurface,
-                        labelColor = CyberGreen
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = false,
-                        borderColor = CyberBorder
-                    )
+                    ) {
+                        append("192.168.1.10")
+                    }
+                },
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 6.dp)
+            )
+            OutlinedButton(
+                onClick = { showGuideDialog = true },
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("terminal_guided_toggle"),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.6f))
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Explore,
+                    contentDescription = "Ver guía de terminal",
+                    tint = CyberCyan,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Ver guía",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = CyberCyan,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
+        // 2. Protagonist Terminal Output Area (takes all remaining vertical space, min 160dp)
         Surface(
             modifier = Modifier
                 .weight(1f)
+                .heightIn(min = 160.dp)
                 .fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             color = Color(0xFF060A0E),
             border = BorderStroke(1.dp, CyberBorder)
         ) {
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(uiState.terminalHistory, key = { it.id }) { entry ->
-                    Column {
-                        Text(
-                            text = "estudiante@cyberlab:~$ ${entry.command}",
-                            fontFamily = JetBrainsMonoFontFamily,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = CyberCyan
-                        )
-                        if (entry.output.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(4.dp))
+            Box(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = 10.dp,
+                        bottom = if (autoHelpDiagnostic != null) 46.dp else 10.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(uiState.terminalHistory, key = { it.id }) { entry ->
+                        Column {
                             Text(
-                                text = entry.output,
+                                text = "estudiante@cyberlab:~$ ${entry.command}",
                                 fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.labelSmall.copy(lineHeight = 17.sp),
-                                color = if (entry.isError) CyberRed else CyberGreen
+                                style = MaterialTheme.typography.labelMedium,
+                                color = CyberCyan
+                            )
+                            if (entry.output.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = entry.output,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 17.sp),
+                                    color = if (entry.isError) CyberRed else CyberGreen
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Compact floating auto-help pill inside terminal viewport (never crushes output)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = autoHelpDiagnostic != null,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                ) {
+                    autoHelpDiagnostic?.let {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = CyberAmberContainer.copy(alpha = 0.95f),
+                            border = BorderStroke(1.dp, CyberAmber.copy(alpha = 0.8f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showAutoHelpDialog = true }
+                                .testTag("terminal_auto_help_chip")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Lightbulb,
+                                    contentDescription = "Ver ayuda automática",
+                                    tint = CyberAmber,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Ver ayuda",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = CyberAmber
+                                )
+                                IconButton(
+                                    onClick = {
+                                        consecutiveFailures = 0
+                                        autoHelpDiagnostic = null
+                                    },
+                                    modifier = Modifier.testTag("terminal_auto_help_dismiss")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Cerrar ayuda automática",
+                                        tint = CyberAmber,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Single merged horizontal-scroll row: quick commands + symbol shortcuts
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            quickCommands.forEach { cmd ->
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clickable { onExecuteCommand(cmd) }
+                        .testTag("quick_cmd_${cmd.substringBefore(' ')}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        modifier = Modifier.height(30.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        color = CyberSurface,
+                        border = BorderStroke(1.dp, CyberGreen.copy(alpha = 0.45f))
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = cmd,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CyberGreen,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Subtle divider between runnable commands and editable symbols
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(20.dp)
+                    .background(CyberBorder)
+            )
+
+            compactSymbols.forEach { item ->
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clickable {
+                            commandFieldValue = if (item.label == "TAB") {
+                                autocompleteTerminalTab(commandFieldValue)
+                            } else {
+                                insertAtSelection(commandFieldValue, item)
+                            }
+                        }
+                        .testTag("shortcut_key_${item.label}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        modifier = Modifier.height(30.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        color = CyberSurfaceElevated,
+                        border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.45f))
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = item.label,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = CyberCyan,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -906,51 +1212,14 @@ private fun SimulatedTerminalPane(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Automatic frustration-free helper after 2 consecutive command failures
-        AnimatedVisibility(visible = autoHelpDiagnostic != null) {
-            autoHelpDiagnostic?.let { diag ->
-                Column {
-                    FriendlyCommandHelpCard(
-                        diagnostic = diag,
-                        testTagPrefix = "terminal_auto_help",
-                        onAutocomplete = { suggested ->
-                            commandFieldValue = TextFieldValue(suggested, TextRange(suggested.length))
-                            consecutiveFailures = 0
-                            autoHelpDiagnostic = null
-                        },
-                        onDismiss = {
-                            consecutiveFailures = 0
-                            autoHelpDiagnostic = null
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-            }
-        }
-
-        // Keyboard Accessory Bar above Terminal input
-        KeyboardAccessoryBar(
-            shortcuts = TerminalShortcuts,
-            onShortcutTap = { item ->
-                commandFieldValue = if (item.label == "TAB") {
-                    autocompleteTerminalTab(commandFieldValue)
-                } else {
-                    insertAtSelection(commandFieldValue, item)
-                }
-            }
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
+        // 4. Tight command input bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .background(CyberSurface)
                 .border(1.dp, CyberGreen.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(start = 10.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -959,14 +1228,16 @@ private fun SimulatedTerminalPane(
                 style = MaterialTheme.typography.titleMedium,
                 color = CyberGreen
             )
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             Box(modifier = Modifier.weight(1f)) {
                 if (commandFieldValue.text.isEmpty()) {
                     Text(
-                        text = "Escribe un comando (ej. nmap 192.168.1.0/24)",
+                        text = "nmap 192.168.1.0/24",
                         fontFamily = JetBrainsMonoFontFamily,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 BasicTextField(
@@ -1012,22 +1283,13 @@ private fun SimulatedTerminalPane(
 
         Spacer(modifier = Modifier.height(6.dp))
 
+        // 5. Single compact row: Termux Real | Pista IA | Bitácora
         val termuxReadyCommand = commandFieldValue.text.trim().ifBlank {
             uiState.activeLessonLab?.expectedCommand?.takeIf { it.isNotBlank() }
                 ?: uiState.terminalHistory.lastOrNull()?.command
                     ?.takeIf { it.isNotBlank() && it.lowercase() !in setOf("help", "clear") }
                 ?: "nmap 192.168.1.0/24"
         }
-        RunInTermuxButton(
-            command = termuxReadyCommand,
-            onRunInTermux = onRunInTermux,
-            modifier = Modifier.fillMaxWidth(),
-            label = "▶ Ejecutar en Termux Real (${termuxReadyCommand.take(26)})",
-            testTag = "terminal_run_in_termux_button"
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
         val activeLabTitle = uiState.activeLessonLab?.lessonTitle ?: "Práctica Terminal Linux"
         val activeLabGoal = uiState.activeLessonLab?.objective
             ?: "Auditar la red CasaLab_WiFi 192.168.1.0/24 con comandos éticos de Linux."
@@ -1036,8 +1298,17 @@ private fun SimulatedTerminalPane(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            RunInTermuxButton(
+                command = termuxReadyCommand,
+                onRunInTermux = onRunInTermux,
+                modifier = Modifier.weight(1f),
+                label = "Termux",
+                testTag = "terminal_run_in_termux_button",
+                compact = true
+            )
             SocraticTutorButton(
                 context = SocraticChallengeContext(
                     challengeId = uiState.activeLessonLab?.lessonId ?: "linux_terminal_general",
@@ -1050,17 +1321,168 @@ private fun SimulatedTerminalPane(
                 onOpenSettings = onOpenProfileSettings,
                 onWeakPointLogged = onLogWeakPoint,
                 modifier = Modifier.weight(1f),
-                label = "🧠 Pista IA",
-                testTag = "terminal_socratic_hint_button"
+                label = "Pista IA",
+                testTag = "terminal_socratic_hint_button",
+                compact = true
             )
             SaveWriteupButton(
                 labTitle = activeLabTitle,
                 category = "Linux",
                 onSaveWriteup = onSaveWriteup,
                 modifier = Modifier.weight(1f),
-                label = "📓 Bitácora",
-                testTag = "terminal_save_writeup_button"
+                label = "Bitácora",
+                testTag = "terminal_save_writeup_button",
+                compact = true
             )
+        }
+    }
+
+    if (showGuideDialog) {
+        Dialog(
+            onDismissRequest = { showGuideDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+                    .padding(horizontal = 16.dp, vertical = 24.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = CyberSurface,
+                border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.6f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(14.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Explore,
+                                contentDescription = "Modo guiado terminal",
+                                tint = CyberCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Modo Guiado Terminal (Principiantes)",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = CyberCyan
+                            )
+                        }
+                        IconButton(onClick = { showGuideDialog = false }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Cerrar guía",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    guidedSteps.forEach { step ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = CyberSurfaceElevated,
+                            border = BorderStroke(1.dp, CyberBorder)
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = "Paso ${step.stepNumber}: ${step.title}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = CyberTextPrimary
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                CommandAnatomyBreakdown(
+                                    command = step.commandOrCode,
+                                    headerLabel = "Anatomía del comando",
+                                    insertButtonLabel = "Insertar comando",
+                                    insertTestTag = "terminal_guided_insert_${step.stepNumber}",
+                                    onInsertCommand = { cmd ->
+                                        commandFieldValue = TextFieldValue(cmd, TextRange(cmd.length))
+                                        showGuideDialog = false
+                                    }
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Cómo leer la salida: ${step.howToReadOutput}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CyberCyan
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                RunInTermuxButton(
+                                    command = step.commandOrCode,
+                                    onRunInTermux = {
+                                        showGuideDialog = false
+                                        onRunInTermux(it)
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    testTag = "terminal_guided_termux_${step.stepNumber}"
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            showGuideDialog = false
+                            onAskMentorHelp(
+                                "Soy principiante usando la Terminal Linux simulada de CyberLab. Explícame de forma sencilla qué hacen los comandos ifconfig, nmap y grep en una red doméstica autorizada."
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("terminal_guided_mentor_help")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                            contentDescription = "Pedir ayuda al Mentor",
+                            tint = CyberAmber,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("¿Atascado? Pedir explicación al Mentor", color = CyberAmber)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAutoHelpDialog && autoHelpDiagnostic != null) {
+        val diag = autoHelpDiagnostic!!
+        Dialog(
+            onDismissRequest = { showAutoHelpDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .padding(horizontal = 16.dp)
+            ) {
+                FriendlyCommandHelpCard(
+                    diagnostic = diag,
+                    testTagPrefix = "terminal_auto_help",
+                    onAutocomplete = { suggested ->
+                        commandFieldValue = TextFieldValue(suggested, TextRange(suggested.length))
+                        consecutiveFailures = 0
+                        autoHelpDiagnostic = null
+                        showAutoHelpDialog = false
+                    },
+                    onDismiss = {
+                        consecutiveFailures = 0
+                        autoHelpDiagnostic = null
+                        showAutoHelpDialog = false
+                    }
+                )
+            }
         }
     }
 }

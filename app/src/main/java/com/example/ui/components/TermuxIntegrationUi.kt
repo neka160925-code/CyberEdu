@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -185,7 +187,8 @@ fun RunInTermuxButton(
     onRunInTermux: (String) -> Unit,
     modifier: Modifier = Modifier,
     label: String = "▶ Ejecutar en Termux Real",
-    testTag: String = "run_in_termux_button"
+    testTag: String = "run_in_termux_button",
+    compact: Boolean = false
 ) {
     OutlinedButton(
         onClick = { onRunInTermux(command) },
@@ -193,6 +196,8 @@ fun RunInTermuxButton(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .testTag(testTag),
+        contentPadding = if (compact) PaddingValues(horizontal = 8.dp, vertical = 4.dp) else ButtonDefaults.ContentPadding,
+        shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.7f)),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = CyberCyanContainer.copy(alpha = 0.35f),
@@ -204,10 +209,14 @@ fun RunInTermuxButton(
             contentDescription = "Ejecutar en Termux Real",
             modifier = Modifier.size(16.dp)
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(if (compact) 4.dp else 6.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+            style = (if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge)
+                .copy(fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
