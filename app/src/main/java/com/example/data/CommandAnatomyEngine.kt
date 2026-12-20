@@ -85,6 +85,8 @@ object CommandAnatomyEngine {
         "apt" to "Gestor de paquetes de Linux/Termux para descargar programas seguros.",
         "termux-setup-storage" to "Comando de Termux que solicita permiso controlado para acceder al almacenamiento compartido.",
         "ssh" to "Conexión remota cifrada hacia otro equipo o servidor Linux.",
+        "nginx" to "Servidor web y proxy inverso donde se configuran reglas de bloqueo, autoindex y cabeceras HTTP.",
+        "sed" to "Editor de texto en línea de comandos para aplicar parches y endurecer archivos de configuración.",
         "python" to "Ejecuta scripts escritos en lenguaje Python desde la terminal.",
         "help" to "Muestra la lista completa de comandos disponibles en este laboratorio.",
         "clear" to "Limpia la pantalla de la terminal para trabajar con más orden."
@@ -97,7 +99,10 @@ object CommandAnatomyEngine {
         "-l" to "Lista permisos detallados o reglas activas (en sudo -l muestra comandos con privilegios).",
         "-la" to "Lista todos los archivos incluyendo ocultos, permisos y tamaño.",
         "-s" to "Modo silencioso: oculta la barra de progreso y muestra solo la respuesta limpia.",
-        "-i" to "Incluye las cabeceras HTTP en la respuesta (en grep ignora mayúsculas/minúsculas).",
+        "-i" to "Incluye las cabeceras HTTP en la respuesta (con -I envía solo HEAD; en sed edita el archivo).",
+        "-v" to "Modo detallado (verbose): muestra cabeceras enviadas (>), recibidas (<) y cookies completas.",
+        "-w" to "Indica el archivo de diccionario (wordlist) de rutas comunes a auditar.",
+        "-n" to "Muestra el número exacto de línea donde aparece cada coincidencia en el archivo.",
         "-tuln" to "Muestra puertos TCP (-t) y UDP (-u) en escucha (-l) usando números (-n).",
         "-tulnp" to "Lista puertos TCP/UDP en escucha con números y el nombre del programa (-p).",
         "-p" to "Indica qué puerto o rango de puertos específicos quieres revisar.",
@@ -297,7 +302,7 @@ object CommandAnatomyEngine {
             )
         }
 
-        val level2Lesson = firstIncompleteLessonIn(3..6)
+        val level2Lesson = firstIncompleteLessonIn(3..6) ?: firstIncompleteLessonIn(10..10)
         if (level2Lesson != null) {
             val (mod, lesson) = level2Lesson
             return NextRecommendedStep(

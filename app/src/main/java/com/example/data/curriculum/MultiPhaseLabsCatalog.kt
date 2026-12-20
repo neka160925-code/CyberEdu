@@ -22,7 +22,8 @@ object MultiPhaseLabsCatalog {
     private val specsByLessonId: Map<String, MultiPhaseLabSpec> by lazy {
         (MultiPhaseLabsM1ToM3.getSpecs() +
             MultiPhaseLabsM4ToM6.getSpecs() +
-            MultiPhaseLabsM7ToM9.getSpecs())
+            MultiPhaseLabsM7ToM9.getSpecs() +
+            MultiPhaseLabsM10WebOwasp.getSpecs())
             .associateBy { it.lessonId }
     }
 

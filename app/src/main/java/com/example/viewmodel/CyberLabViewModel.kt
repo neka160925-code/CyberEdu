@@ -51,6 +51,8 @@ import com.example.data.SubnetCalculationResult
 import com.example.data.TcpPortScanResult
 import com.example.data.TerminalCommandResult
 import com.example.data.WakeOnLanResult
+import com.example.data.WebOwaspBrowserState
+import com.example.data.WebOwaspPortalEngine
 import com.example.data.WebSecurityAuditResult
 import com.example.data.WifiLiveDetails
 import com.example.model.ActiveCtfMission
@@ -291,7 +293,8 @@ data class CyberLabUiState(
     val redTeamWriteups: List<RedTeamWriteup> = emptyList(),
     val studyActiveDates: Set<String> = emptySet(),
     val studyBestStreak: Int = 0,
-    val memorySessionsCompleted: Int = 0
+    val memorySessionsCompleted: Int = 0,
+    val webOwaspBrowser: WebOwaspBrowserState = WebOwaspBrowserState()
 ) {
     val studyStreakSummary: StudyStreakSummary
         get() = PedagogyEngine.computeStudyStreak(studyActiveDates, studyBestStreak)
@@ -593,11 +596,24 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                 } else {
                     null
                 }
+                val updatedBrowserState = if (WebOwaspPortalEngine.isWebOwaspLesson(lesson.id)) {
+                    val startUrl = WebOwaspPortalEngine.getInitialUrlForLesson(lesson.id)
+                    val initialFlags = _uiState.value.webOwaspBrowser.flags
+                    val initialResp = WebOwaspPortalEngine.requestUrl(startUrl, initialFlags, sourceTag = "LAB")
+                    _uiState.value.webOwaspBrowser.copy(
+                        currentUrl = initialResp.normalizedUrl,
+                        lastResponse = initialResp,
+                        serverLogs = (_uiState.value.webOwaspBrowser.serverLogs + initialResp.serverLogEntry).takeLast(30)
+                    )
+                } else {
+                    _uiState.value.webOwaspBrowser
+                }
                 _uiState.update { current ->
                     current.copy(
                         activeLessonLab = activeLab,
                         consoleMode = ConsoleMode.TERMINAL,
                         pendingTerminalCommand = if (hasPhases) "" else practice.payload,
+                        webOwaspBrowser = updatedBrowserState,
                         terminalHistory = if (briefingEntry != null) {
                             (current.terminalHistory + briefingEntry).takeLast(50)
                         } else {
@@ -2232,6 +2248,23 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun navigateWebOwaspUrl(rawUrl: String) {
+        _uiState.update { current ->
+            val resp = WebOwaspPortalEngine.requestUrl(
+                rawUrl = rawUrl,
+                flags = current.webOwaspBrowser.flags,
+                sourceTag = "BROWSER"
+            )
+            current.copy(
+                webOwaspBrowser = current.webOwaspBrowser.copy(
+                    currentUrl = resp.normalizedUrl,
+                    lastResponse = resp,
+                    serverLogs = (current.webOwaspBrowser.serverLogs + resp.serverLogEntry).takeLast(30)
+                )
+            )
+        }
+    }
+
     fun executeTerminalCommand(command: String) {
         val trimmed = command.trim()
         val preActiveLab = _uiState.value.activeLessonLab
@@ -2246,12 +2279,19 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                     isError = false
                 )
             }
-        val result = if (dynamicPhaseHit != null) {
-            val simulatedOut = preActiveLab.dynamicPhaseOutputs[dynamicPhaseHit.id]
-                ?: "[Simulador CTF IA]\nComando ejecutado correctamente.\n${dynamicPhaseHit.clueRevealed}"
-            TerminalCommandResult(output = simulatedOut, isError = false)
+        val portalOutcome = if (dynamicPhaseHit == null && WebOwaspPortalEngine.isPortalCommand(trimmed)) {
+            WebOwaspPortalEngine.executeTerminalCommand(trimmed, _uiState.value.webOwaspBrowser.flags)
         } else {
-            SimulatedTerminalEngine.execute(trimmed, _uiState.value.routerLab)
+            null
+        }
+        val result = when {
+            dynamicPhaseHit != null -> {
+                val simulatedOut = preActiveLab.dynamicPhaseOutputs[dynamicPhaseHit.id]
+                    ?: "[Simulador CTF IA]\nComando ejecutado correctamente.\n${dynamicPhaseHit.clueRevealed}"
+                TerminalCommandResult(output = simulatedOut, isError = false)
+            }
+            portalOutcome != null -> portalOutcome.result
+            else -> SimulatedTerminalEngine.execute(trimmed, _uiState.value.routerLab)
         }
         if (result.shouldClear) {
             _uiState.update { it.copy(terminalHistory = emptyList(), pendingTerminalCommand = "") }
@@ -2263,10 +2303,32 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
             output = result.output,
             isError = result.isError
         )
-        _uiState.update {
-            it.copy(
-                terminalHistory = (it.terminalHistory + entry).takeLast(50),
-                pendingTerminalCommand = ""
+        _uiState.update { current ->
+            val updatedWebBrowser = if (portalOutcome != null) {
+                val syncUrl = portalOutcome.browserSyncUrl ?: current.webOwaspBrowser.currentUrl
+                val refreshedResp = WebOwaspPortalEngine.requestUrl(
+                    rawUrl = syncUrl,
+                    flags = portalOutcome.updatedFlags,
+                    sourceTag = "SYNC"
+                )
+                val updatedLogs = if (portalOutcome.serverLogEntry != null) {
+                    (current.webOwaspBrowser.serverLogs + portalOutcome.serverLogEntry).takeLast(30)
+                } else {
+                    current.webOwaspBrowser.serverLogs
+                }
+                current.webOwaspBrowser.copy(
+                    currentUrl = refreshedResp.normalizedUrl,
+                    flags = portalOutcome.updatedFlags,
+                    lastResponse = refreshedResp,
+                    serverLogs = updatedLogs
+                )
+            } else {
+                current.webOwaspBrowser
+            }
+            current.copy(
+                terminalHistory = (current.terminalHistory + entry).takeLast(50),
+                pendingTerminalCommand = "",
+                webOwaspBrowser = updatedWebBrowser
             )
         }
         if (!result.isError && trimmed.isNotEmpty() && trimmed.lowercase() != "help") {

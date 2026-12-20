@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.GppGood
 import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Lan
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Phishing
@@ -334,10 +335,11 @@ fun CourseScreen(
                             onClick = onOpenRealAuditLab
                         )
 
-                        uiState.modules.filter { it.number in 3..6 }.forEach { module ->
+                        uiState.modules.filter { it.number in 3..6 || it.number == 10 }.forEach { module ->
                             val simAction: Pair<String, () -> Unit>? = when (module.category) {
                                 ModuleCategory.PHISHING -> "Ir al Simulador Phishing" to onOpenPhishingSim
-                                ModuleCategory.WEB_SECURITY -> "Ir al Lab SQLi y XSS" to onOpenWebSecSim
+                                ModuleCategory.WEB_SECURITY,
+                                ModuleCategory.WEB_OWASP_AUDIT -> "Ir al Lab SQLi y XSS" to onOpenWebSecSim
                                 else -> null
                             }
                             ModuleAccordionCard(
@@ -409,7 +411,7 @@ fun CourseScreen(
                         accentContainer = CyberGreenContainer,
                         onEnableFreeMode = { onToggleFreeExploration(true) }
                     ) {
-                        uiState.modules.filter { it.number >= 9 }.forEach { module ->
+                        uiState.modules.filter { it.number == 9 }.forEach { module ->
                             ModuleAccordionCard(
                                 module = module,
                                 completedLessonIds = uiState.completedLessonIds,
@@ -1547,4 +1549,5 @@ private fun moduleIcon(category: ModuleCategory): ImageVector = when (category) 
     ModuleCategory.FORENSICS -> Icons.Default.ImageSearch
     ModuleCategory.BLUE_TEAM -> Icons.Default.Terminal
     ModuleCategory.MOBILE_SECURITY -> Icons.Default.Shield
+    ModuleCategory.WEB_OWASP_AUDIT -> Icons.Default.Language
 }

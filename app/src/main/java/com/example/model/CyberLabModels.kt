@@ -9,7 +9,8 @@ enum class ModuleCategory(val label: String) {
     WEB_SECURITY("Seguridad Web"),
     FORENSICS("Metadatos y Estego"),
     BLUE_TEAM("Blue Team Python"),
-    MOBILE_SECURITY("Seguridad Móvil · OWASP")
+    MOBILE_SECURITY("Seguridad Móvil · OWASP"),
+    WEB_OWASP_AUDIT("Auditoría Web · OWASP")
 }
 
 data class LessonQuizQuestion(

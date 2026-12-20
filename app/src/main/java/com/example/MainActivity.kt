@@ -574,7 +574,8 @@ fun CyberLabApp(
                             onDeleteSavedPythonScript = viewModel::deleteSavedPythonScript,
                             onOpenProfileSettings = { navController.navigate(AppRoutes.PROFILE_SETTINGS) },
                             onLogWeakPoint = viewModel::recordWeakPoint,
-                            onSaveWriteup = viewModel::saveRedTeamWriteup
+                            onSaveWriteup = viewModel::saveRedTeamWriteup,
+                            onNavigateWebPortalUrl = viewModel::navigateWebOwaspUrl
                         )
                     }
 

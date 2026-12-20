@@ -125,6 +125,7 @@ import com.example.data.FriendlyCommandDiagnostic
 import com.example.data.GuidedStepItem
 import com.example.data.MemoryWeakPointItem
 import com.example.data.TermuxBridge
+import com.example.data.WebOwaspPortalEngine
 import com.example.model.ActiveCtfMission
 import com.example.model.ActiveLessonLab
 import com.example.model.PracticeTarget
@@ -140,6 +141,7 @@ import com.example.ui.components.PythonSavedScriptsCard
 import com.example.ui.components.PythonTemplateSelectorCard
 import com.example.ui.components.RunInTermuxButton
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.WebPortalMiniBrowserCard
 import com.example.ui.components.rememberTermuxCommandLauncher
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberAmberContainer
@@ -286,6 +288,7 @@ fun ConsoleScreen(
     onOpenProfileSettings: () -> Unit = {},
     onLogWeakPoint: (MemoryWeakPointItem) -> Unit = {},
     onSaveWriteup: (title: String, category: String, findings: String, defense: String) -> Unit = { _, _, _, _ -> },
+    onNavigateWebPortalUrl: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
@@ -475,6 +478,7 @@ fun ConsoleScreen(
                     onOpenProfileSettings = onOpenProfileSettings,
                     onLogWeakPoint = onLogWeakPoint,
                     onSaveWriteup = onSaveWriteup,
+                    onNavigateWebPortalUrl = onNavigateWebPortalUrl,
                     modifier = Modifier.weight(1f)
                 )
                 ConsoleMode.PYTHON -> PythonRunnerPane(
@@ -742,6 +746,7 @@ private fun SimulatedTerminalPane(
     onOpenProfileSettings: () -> Unit,
     onLogWeakPoint: (MemoryWeakPointItem) -> Unit,
     onSaveWriteup: (title: String, category: String, findings: String, defense: String) -> Unit,
+    onNavigateWebPortalUrl: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var commandFieldValue by remember { mutableStateOf(TextFieldValue("")) }
@@ -759,18 +764,31 @@ private fun SimulatedTerminalPane(
     var showGuideDialog by remember { mutableStateOf(false) }
     var showAutoHelpDialog by remember { mutableStateOf(false) }
 
-    val quickCommands = remember {
-        listOf(
-            "nmap 192.168.1.0/24",
-            "ifconfig",
-            "arp -a",
-            "ping 192.168.1.254",
-            "ss -tuln",
-            "curl 192.168.1.254",
-            "grep FAIL auth.log",
-            "help",
-            "clear"
-        )
+    val isWebOwaspActive = WebOwaspPortalEngine.isWebOwaspLesson(uiState.activeLessonLab?.lessonId)
+    val quickCommands = remember(isWebOwaspActive) {
+        if (isWebOwaspActive) {
+            listOf(
+                "gobuster dir -u http://portal-auditoria.lab -w common.txt",
+                "curl -I http://portal-auditoria.lab/.env",
+                "curl -i http://portal-auditoria.lab/perfil?user_id=101",
+                "curl -v http://portal-auditoria.lab/login",
+                "cat portal_headers.conf",
+                "grep -n SELECT db_portal.py",
+                "clear"
+            )
+        } else {
+            listOf(
+                "nmap 192.168.1.0/24",
+                "ifconfig",
+                "arp -a",
+                "ping 192.168.1.254",
+                "ss -tuln",
+                "curl 192.168.1.254",
+                "grep FAIL auth.log",
+                "help",
+                "clear"
+            )
+        }
     }
 
     val compactSymbols = remember {
@@ -1154,6 +1172,20 @@ private fun SimulatedTerminalPane(
                         softWrap = false
                     )
                 }
+            }
+
+            // 1B. Interactive Simulated Mini-Browser alongside Terminal for Module 10 Web OWASP labs
+            if (isWebOwaspActive) {
+                WebPortalMiniBrowserCard(
+                    browserState = uiState.webOwaspBrowser,
+                    activeLessonId = uiState.activeLessonLab?.lessonId,
+                    compactByKeyboard = isKeyboardOpen && isCommandInputFocused,
+                    onNavigateUrl = onNavigateWebPortalUrl,
+                    onSendCurlToTerminal = { suggestedCurl ->
+                        commandFieldValue = TextFieldValue(suggestedCurl, TextRange(suggestedCurl.length))
+                    }
+                )
+                Spacer(modifier = Modifier.height(6.dp))
             }
 
             // 2. Protagonist Terminal Output Area (always visible above fixed command bar)

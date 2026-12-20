@@ -925,7 +925,8 @@ private fun extractDisplayCommandForAnatomy(lesson: CourseLesson): String {
             "nmap", "ping", "ifconfig", "ip", "arp", "ss", "netstat", "curl",
             "grep", "cat", "ls", "nslookup", "dig", "tcpdump", "iptables", "ufw",
             "traceroute", "sha256sum", "exiftool", "chmod", "systemctl", "openssl",
-            "iwlist", "file", "xxd", "strings", "adb", "python3", "python", "sed", "passwd", "whoami"
+            "iwlist", "file", "xxd", "strings", "adb", "python3", "python", "sed", "passwd", "whoami",
+            "gobuster", "dirb", "nginx"
         )
     }
     if (cliLine != null) return cliLine
@@ -980,6 +981,11 @@ private fun buildThreeStageVisualFlow(lesson: CourseLesson): List<VisualFlowNode
             VisualFlowNode("Equipo Local", "Tu teléfono Android", Icons.Default.Smartphone, CyberCyan, CyberCyanContainer),
             VisualFlowNode("Proceso de Red", "Audita permisos, TLS y USB", Icons.Default.Security, CyberAmber, CyberAmberContainer),
             VisualFlowNode("Destino", "Apps y datos protegidos", Icons.Default.VerifiedUser, CyberGreen, CyberGreenContainer)
+        )
+        "mod10" -> listOf(
+            VisualFlowNode("Equipo Local", "Navegador / curl / gobuster", Icons.Default.Computer, CyberCyan, CyberCyanContainer),
+            VisualFlowNode("Proceso de Red", "Auditoría HTTP · OWASP Lab", Icons.Default.Security, CyberAmber, CyberAmberContainer),
+            VisualFlowNode("Destino", "portal-auditoria.lab endurecido", Icons.Default.Dns, CyberGreen, CyberGreenContainer)
         )
         else -> listOf(
             VisualFlowNode("Equipo Local", "Tu dispositivo de práctica", Icons.Default.Computer, CyberCyan, CyberCyanContainer),
@@ -1037,6 +1043,11 @@ private fun buildAlternativeExamples(lesson: CourseLesson): List<EasierAlternati
             title = "Ejemplo de las llaves que prestas a una app",
             explanation = "Instalar una app de linterna que pide leer tus mensajes o controlar tu pantalla es como darle las llaves de tu caja fuerte a un jardinero. Solo concede los permisos que realmente usa.",
             takeaway = "Revisar permisos, usar HTTPS y apagar depuración USB mantiene seguro tu móvil."
+        )
+        "mod10" -> EasierAlternativeExample(
+            title = "Ejemplo de la recepción de un hotel auditado",
+            explanation = "Auditar un sitio web (portal-auditoria.lab) es revisar cuatro puertas del edificio: cerrar cuartos traseros (/.env y /respaldo), comprobar que cada llave abra solo su habitación (IDOR), recibir pedidos en casillas separadas (consultas parametrizadas) y colocar reglas visibles en la entrada (cabeceras HTTP y cookies seguras).",
+            takeaway = "Probar rutas, parámetros y cabeceras antes de publicar evita los fallos OWASP más comunes."
         )
         else -> EasierAlternativeExample(
             title = "Ejemplo cotidiano simplificado",
