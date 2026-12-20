@@ -132,6 +132,7 @@ import com.example.ui.components.SaveWriteupButton
 import com.example.ui.components.SocraticTutorButton
 import com.example.model.PythonTemplate
 import com.example.model.SavedPythonScript
+import com.example.ui.components.ActiveLessonLabMissionBar
 import com.example.ui.components.CommandAnatomyBreakdown
 import com.example.ui.components.FriendlyCommandHelpCard
 import com.example.ui.components.PythonAiGeneratorCard
@@ -273,6 +274,7 @@ fun ConsoleScreen(
     onTryCheatSheetInConsole: (PracticeTarget, String) -> Unit,
     onBackToActiveLesson: (String) -> Unit,
     onDismissActiveLessonLab: () -> Unit,
+    onRevealLabHint: () -> Unit = {},
     onBackToCtfArena: () -> Unit = {},
     onDismissActiveCtf: () -> Unit = {},
     onAskMentorHelp: (String) -> Unit = {},
@@ -289,6 +291,7 @@ fun ConsoleScreen(
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var skulptReady by remember { mutableStateOf(false) }
     var webViewGeneration by remember { mutableIntStateOf(0) }
+    var insertedLabCommand by remember { mutableStateOf("") }
     val launchInTermux = rememberTermuxCommandLauncher()
 
     val latestOnOutput by rememberUpdatedState(onPythonOutput)
@@ -439,9 +442,11 @@ fun ConsoleScreen(
 
             val activeLab = uiState.activeLessonLab
             if (activeLab != null && uiState.consoleMode != ConsoleMode.GUIDE) {
-                ActiveLessonLabBanner(
+                ActiveLessonLabMissionBar(
                     activeLab = activeLab,
                     onBackToLesson = { onBackToActiveLesson(activeLab.lessonId) },
+                    onRevealNextHint = onRevealLabHint,
+                    onInsertCommand = { cmd -> insertedLabCommand = cmd },
                     onRunInTermux = launchInTermux,
                     onDismiss = onDismissActiveLessonLab
                 )
@@ -461,6 +466,8 @@ fun ConsoleScreen(
             when (uiState.consoleMode) {
                 ConsoleMode.TERMINAL -> SimulatedTerminalPane(
                     uiState = uiState,
+                    insertedLabCommand = insertedLabCommand,
+                    onConsumeInsertedLabCommand = { insertedLabCommand = "" },
                     onExecuteCommand = onExecuteTerminal,
                     onConsumePendingCommand = onConsumePendingTerminalCommand,
                     onAskMentorHelp = onAskMentorHelp,
@@ -562,194 +569,6 @@ private fun KeyboardAccessoryBar(
                             color = accent,
                             maxLines = 1,
                             softWrap = false
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ActiveLessonLabBanner(
-    activeLab: ActiveLessonLab,
-    onBackToLesson: () -> Unit,
-    onRunInTermux: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val accent = if (activeLab.isValidated) CyberGreen else CyberCyan
-    val container = if (activeLab.isValidated) {
-        CyberGreenContainer.copy(alpha = 0.6f)
-    } else {
-        CyberCyanContainer.copy(alpha = 0.5f)
-    }
-    var showDetailDialog by remember(activeLab.lessonId, activeLab.isValidated) { mutableStateOf(false) }
-
-    // Compact single-line floating bar so the terminal output keeps maximum vertical space
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable { showDetailDialog = true }
-            .testTag("active_lesson_lab_banner"),
-        shape = RoundedCornerShape(12.dp),
-        color = container,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.7f))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 10.dp, end = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = if (activeLab.isValidated) Icons.Default.CheckCircle else Icons.Default.Terminal,
-                contentDescription = if (activeLab.isValidated) "Práctica validada" else "Misión de clase",
-                tint = accent,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = if (activeLab.isValidated) {
-                    "PRÁCTICA VALIDADA · +50 XP"
-                } else {
-                    "MISIÓN · ${activeLab.lessonTitle}"
-                },
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = accent,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(
-                onClick = if (activeLab.isValidated) onBackToLesson else ({ showDetailDialog = true }),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("back_to_active_lesson_button")
-            ) {
-                Text(
-                    text = if (activeLab.isValidated) "Ir a clase" else "Ver reto",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = accent,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("dismiss_active_lesson_lab_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Cerrar objetivo de clase",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-    }
-
-    if (showDetailDialog) {
-        Dialog(
-            onDismissRequest = { showDetailDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp)
-                    .padding(horizontal = 16.dp),
-                shape = RoundedCornerShape(18.dp),
-                color = CyberSurface,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.7f))
-            ) {
-                Column(
-                    modifier = Modifier
-                        .padding(16.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = if (activeLab.isValidated) Icons.Default.CheckCircle else Icons.Default.Terminal,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (activeLab.isValidated) "PRÁCTICA VALIDADA · +50 XP" else "MISIÓN DE CLASE",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = accent
-                            )
-                        }
-                        IconButton(onClick = { showDetailDialog = false }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Cerrar detalle",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = activeLab.lessonTitle,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = CyberTextPrimary
-                    )
-                    Text(
-                        text = if (activeLab.isValidated) activeLab.validationRule.successMessage else "Objetivo: ${activeLab.objective}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (activeLab.isValidated) CyberGreen else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    if (!activeLab.isValidated &&
-                        activeLab.targetTab == PracticeTarget.TERMINAL &&
-                        activeLab.expectedCommand.isNotBlank()
-                    ) {
-                        CommandAnatomyBreakdown(
-                            command = activeLab.expectedCommand,
-                            headerLabel = "Anatomía del comando de esta misión"
-                        )
-                        RunInTermuxButton(
-                            command = activeLab.expectedCommand,
-                            onRunInTermux = {
-                                showDetailDialog = false
-                                onRunInTermux(it)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            testTag = "active_lab_run_in_termux_button"
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            showDetailDialog = false
-                            onBackToLesson()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize(),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.7f))
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (activeLab.isValidated) "Volver a la Clase y Hacer Evaluación" else "Volver a la Clase",
-                            color = accent,
-                            style = MaterialTheme.typography.labelMedium
                         )
                     }
                 }
@@ -914,6 +733,8 @@ private fun ActiveCtfBanner(
 @Composable
 private fun SimulatedTerminalPane(
     uiState: CyberLabUiState,
+    insertedLabCommand: String,
+    onConsumeInsertedLabCommand: () -> Unit,
     onExecuteCommand: (String) -> Unit,
     onConsumePendingCommand: () -> Unit,
     onAskMentorHelp: (String) -> Unit,
@@ -976,6 +797,13 @@ private fun SimulatedTerminalPane(
         }
     }
 
+    LaunchedEffect(insertedLabCommand) {
+        if (insertedLabCommand.isNotBlank()) {
+            commandFieldValue = TextFieldValue(insertedLabCommand, TextRange(insertedLabCommand.length))
+            onConsumeInsertedLabCommand()
+        }
+    }
+
     LaunchedEffect(uiState.pendingTerminalCommand) {
         if (uiState.pendingTerminalCommand.isNotBlank()) {
             val cmd = uiState.pendingTerminalCommand
@@ -994,13 +822,23 @@ private fun SimulatedTerminalPane(
                 val activeTerminalLab = uiState.activeLessonLab?.takeIf {
                     it.targetTab == PracticeTarget.TERMINAL && !it.isValidated
                 }
-                val failedActiveLab = activeTerminalLab != null && latest.command.lowercase() != "help"
-                if (latest.isError || failedActiveLab) {
+                val isSystemLine = latest.command.startsWith("sistema ") || latest.command.startsWith("mision ")
+                val failedActiveLab = activeTerminalLab != null &&
+                    !isSystemLine &&
+                    latest.command.lowercase() != "help"
+                if (latest.isError || (failedActiveLab && activeTerminalLab?.phases.isNullOrEmpty())) {
                     consecutiveFailures += 1
                     if (consecutiveFailures >= 2) {
+                        val safeExpected = activeTerminalLab?.let { lab ->
+                            if (lab.phases.isEmpty() || lab.revealedHintLevel >= 2) {
+                                lab.expectedCommand.takeIf { it.isNotBlank() }
+                            } else {
+                                null
+                            }
+                        }
                         autoHelpDiagnostic = CommandAnatomyEngine.diagnoseFailedCommand(
                             enteredCommand = latest.command,
-                            expectedCommand = activeTerminalLab?.expectedCommand?.takeIf { it.isNotBlank() },
+                            expectedCommand = safeExpected,
                             terminalOutput = latest.output
                         )
                     }

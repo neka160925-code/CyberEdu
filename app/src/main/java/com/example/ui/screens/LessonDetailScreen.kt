@@ -65,9 +65,13 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.CourseLesson
 import com.example.model.PracticeTarget
+import com.example.ui.components.BestPracticesBlockCard
 import com.example.ui.components.CyberCard
+import com.example.ui.components.LessonCommandAnatomyBlock
+import com.example.ui.components.SimpleWordsBlockCard
 import com.example.ui.components.StatusBadge
-import com.example.ui.components.TerminalCodeBox
+import com.example.ui.components.TouchableMiniGlossaryCard
+import com.example.ui.components.VisualFlowThreeCardsBlock
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberAmberContainer
 import com.example.ui.theme.CyberBackground
@@ -221,243 +225,29 @@ fun LessonDetailScreen(
                     }
                 }
 
-                // Analogy Card
+                // Bloque 1 — "💡 En Palabras Simples" + Botón "🤔 Explícamelo con otro ejemplo"
                 item {
-                    CyberCard(
-                        borderColor = CyberCyan.copy(alpha = 0.45f),
-                        containerColor = CyberCyanContainer.copy(alpha = 0.35f)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Lightbulb,
-                                contentDescription = null,
-                                tint = CyberCyan,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Analogía Inicial",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = CyberCyan
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = lesson.analogy,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
+                    SimpleWordsBlockCard(lesson = lesson)
                 }
 
-                // (a) Technical Foundation + Visual ASCII Diagram + Key Terms
+                // Bloque 2 — "🗺️ Esquema Visual" ([Equipo Local] ➔ [Proceso de Red] ➔ [Destino])
                 item {
-                    CyberCard {
-                        Text(
-                            text = "1. Fundamento Técnico a Profundidad",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = CyberGreen
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = lesson.explanation,
-                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = "Diagrama Visual del Flujo",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = CyberCyan
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        TerminalCodeBox(
-                            title = "esquema_tecnico.txt",
-                            code = lesson.diagram
-                        )
-
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = "Vocabulario Técnico Clave",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = CyberGreen
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        lesson.keyTerms.forEach { (term, desc) ->
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                color = CyberSurfaceElevated,
-                                border = BorderStroke(1.dp, CyberBorder)
-                            ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
-                                    Text(
-                                        text = term,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = CyberGreen
-                                    )
-                                    Text(
-                                        text = desc,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    VisualFlowThreeCardsBlock(lesson = lesson)
                 }
 
-                // (b) Complete Code/Commands + Line-by-Line Explanation
+                // Mini-Glosario Tocable de términos técnicos
                 item {
-                    val isPython = lesson.practice.targetTab == PracticeTarget.PYTHON
-                    CyberCard {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = if (isPython) Icons.Default.Code else Icons.Default.Terminal,
-                                contentDescription = null,
-                                tint = CyberCyan,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "2. Código / Comandos y Desglose Línea por Línea",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = CyberCyan
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        TerminalCodeBox(
-                            title = if (isPython) "clase_${lesson.id}.py" else "sesion_${lesson.id}.sh",
-                            code = lesson.codeOrCommandExample
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "Explicación Línea por Línea",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = CyberGreen
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        lesson.lineByLineBreakdown.forEachIndexed { idx, (codeLine, meaning) ->
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                color = CyberSurfaceElevated,
-                                border = BorderStroke(1.dp, CyberBorder)
-                            ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
-                                    Text(
-                                        text = "Línea ${idx + 1}: $codeLine",
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = CyberCyan
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = meaning,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    TouchableMiniGlossaryCard(lesson = lesson)
                 }
 
-                // (c) Real-World Case Study & Step-by-Step Defense
+                // Bloque 3 — "🧩 Anatomía del Comando"
                 item {
-                    CyberCard(
-                        borderColor = CyberAmber.copy(alpha = 0.5f),
-                        containerColor = CyberSurface
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = CyberAmber,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "3. Caso Real y Defensa Paso a Paso",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = CyberAmber
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = lesson.caseStudy.title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Incidente: ${lesson.caseStudy.incidentScenario}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
-                            color = CyberRedContainer.copy(alpha = 0.4f),
-                            border = BorderStroke(1.dp, CyberRed.copy(alpha = 0.4f))
-                        ) {
-                            Text(
-                                text = "Impacto: ${lesson.caseStudy.impact}",
-                                modifier = Modifier.padding(10.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = CyberRed
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Security,
-                                contentDescription = null,
-                                tint = CyberGreen,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Defensa Paso a Paso:",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = CyberGreen
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        lesson.caseStudy.defenseSteps.forEachIndexed { stepIdx, step ->
-                            Row(
-                                modifier = Modifier.padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(CyberGreenContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "${stepIdx + 1}",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = CyberGreen
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = step,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
+                    LessonCommandAnatomyBlock(lesson = lesson)
+                }
+
+                // Bloque 4 — "🛡️ Buenas Prácticas" + Caso Real Colapsable
+                item {
+                    BestPracticesBlockCard(lesson = lesson)
                 }
 
                 // Mandatory Console Lab Mission Card
@@ -487,6 +277,18 @@ fun LessonDetailScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onBackground
                         )
+                        if (lesson.practice.phases.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                lesson.practice.phases.forEach { phase ->
+                                    Text(
+                                        text = "• Paso ${phase.phaseNumber}/${lesson.practice.phases.size} (${phase.role.shortLabel}): ${phase.title}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = CyberCyan
+                                    )
+                                }
+                            }
+                        }
                         if (isLabValidated) {
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(

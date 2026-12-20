@@ -3,6 +3,12 @@ package com.example.ai
 import android.util.Log
 import com.example.model.AiChallenge
 import com.example.model.ChallengeEvaluation
+import com.example.model.DynamicAiCtfScenario
+import com.example.model.DynamicCtfDifficulty
+import com.example.model.DynamicCtfTopic
+import com.example.model.LabPhaseRole
+import com.example.model.LabPhaseStep
+import com.example.model.PhaseCommandMatcher
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
@@ -121,12 +127,49 @@ class MentorRepository {
         createJsonModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, challengeSchema)
     }
 
+    private val dynamicCtfPhaseSchema = Schema.obj(
+        properties = mapOf(
+            "title" to Schema.string(description = "Título corto de la fase en español sin revelar el comando literal"),
+            "objective" to Schema.string(description = "Qué debe diagnosticar, inspeccionar o remediar el estudiante en esta fase"),
+            "acceptedTool" to Schema.string(description = "Comando base Linux en minúsculas (ej. nmap, curl, grep, cat, openssl, sha256sum, ufw, chmod, ss, dig, systemctl, tcpdump)"),
+            "requiredArgs" to Schema.array(
+                items = Schema.string(description = "Argumento o objetivo clave requerido (máximo 2 elementos, ej. '192.168.1.254' o 'auth.log')"),
+                description = "Lista corta de argumentos clave esperados (0 a 2 elementos)"
+            ),
+            "referenceCommand" to Schema.string(description = "Comando de referencia completo para resolver la fase"),
+            "simulatedOutput" to Schema.string(description = "Salida realista de consola Linux de 4 a 8 líneas al ejecutar el comando"),
+            "hintLevel1" to Schema.string(description = "Pista nivel 1: herramienta y enfoque sin dar el comando completo"),
+            "hintLevel2" to Schema.string(description = "Pista nivel 2: estructura sugerida con banderas y objetivo"),
+            "clueRevealed" to Schema.string(description = "Hallazgo concreto descubierto al completar esta fase")
+        )
+    )
+
+    private val dynamicCtfSchema = Schema.obj(
+        properties = mapOf(
+            "title" to Schema.string(description = "Título atractivo y defensivo del escenario CTF en español"),
+            "missionSummary" to Schema.string(description = "Resumen breve del incidente ficticio a resolver en 3 pasos"),
+            "completionFlag" to Schema.string(description = "Bandera única en formato FLAG{texto_en_snake_case}"),
+            "phases" to Schema.array(
+                items = dynamicCtfPhaseSchema,
+                description = "Exactamente 3 fases encadenadas: 1) Diagnóstico, 2) Inspección de archivos/respuestas, 3) Remediación defensiva"
+            )
+        )
+    )
+
     private val primaryEvalModel by lazy {
         createJsonModel("gemini-4-hydrogen", ThinkingLevel.LOW, evaluationSchema)
     }
 
     private val fallbackEvalModel by lazy {
         createJsonModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, evaluationSchema)
+    }
+
+    private val primaryDynamicCtfModel by lazy {
+        createJsonModel("gemini-4-hydrogen", ThinkingLevel.LOW, dynamicCtfSchema)
+    }
+
+    private val fallbackDynamicCtfModel by lazy {
+        createJsonModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, dynamicCtfSchema)
     }
 
     private fun isTransientAiFailure(e: Exception): Boolean {
@@ -283,6 +326,126 @@ class MentorRepository {
             passed = json.getBoolean("passed"),
             feedback = json.getString("feedback"),
             improvedTip = json.getString("improvedTip")
+        )
+    }
+
+    suspend fun generateDynamicCtfScenario(
+        topic: DynamicCtfTopic,
+        difficulty: DynamicCtfDifficulty
+    ): DynamicAiCtfScenario {
+        val randomSeed = UUID.randomUUID().toString().take(8)
+        val prompt = """
+            Genera un escenario CTF ficticio, educativo y 100% defensivo en español para resolver en la terminal simulada de CyberLab AI (entorno local ficticio CasaLab_WiFi 192.168.1.0/24).
+            Tema elegido: ${topic.label} (enfoque: ${topic.focusSummary}).
+            Dificultad: ${difficulty.label}.
+            Semilla de variación: $randomSeed (crea un caso diferente cada vez).
+
+            Reglas estrictas para el JSON:
+            1. Debe tener EXACTAMENTE 3 fases encadenadas:
+               - Fase 1 (Diagnóstico): descubrimiento o verificación inicial.
+               - Fase 2 (Inspección): análisis de archivos, logs, cabeceras HTTP o certificados.
+               - Fase 3 (Remediación): aseguramiento defensivo (ufw, chmod, systemctl, sha256sum, openssl, etc.).
+            2. Usa exclusivamente comandos estándar de administración y diagnóstico defensivo (nmap, ip, ifconfig, ss, arp, curl, dig, nslookup, grep, cat, openssl, sha256sum, ufw, chmod, systemctl, tcpdump, exiftool, file). Sin términos ofensivos ni explotación.
+            3. En 'requiredArgs', incluye solo 0 a 2 argumentos clave cortos y sin espacios que aparezcan en 'referenceCommand' (por ejemplo ["192.168.1.254"] o ["auth.log"]) para que el estudiante pueda escribir variantes válidas del comando.
+            4. En 'simulatedOutput', genera una salida de terminal realista y detallada en español/formato Linux coherente con la fase (en la Fase 3 confirma que la remediación funcionó).
+            5. 'completionFlag' debe empezar con FLAG{ y terminar con }, único para este escenario.
+        """.trimIndent()
+
+        val jsonString = runWithFallback(primaryDynamicCtfModel, fallbackDynamicCtfModel) { model ->
+            val buffer = StringBuilder()
+            model.generateContentStream(prompt).collect { chunk ->
+                buffer.append(chunk.text.orEmpty())
+            }
+            buffer.toString()
+        }
+
+        if (jsonString.isBlank()) {
+            throw IllegalStateException("Gemini devolvió una respuesta vacía al generar el reto CTF.")
+        }
+
+        val json = JSONObject(jsonString)
+        val scenarioId = "dyn_ctf_${UUID.randomUUID().toString().take(8)}"
+        val title = json.optString("title").ifBlank { "Misión CTF Dinámica · ${topic.label}" }
+        val missionSummary = json.optString("missionSummary").ifBlank {
+            "Resuelve las 3 fases defensivas de ${topic.label} para capturar la bandera."
+        }
+        val rawFlag = json.optString("completionFlag").trim()
+        val completionFlag = when {
+            rawFlag.startsWith("FLAG{") && rawFlag.endsWith("}") -> rawFlag
+            rawFlag.isNotBlank() -> "FLAG{${rawFlag.replace(Regex("[^a-zA-Z0-9_]"), "_").lowercase()}}"
+            else -> "FLAG{cyberlab_${topic.name.lowercase()}_$randomSeed}"
+        }
+
+        val phasesArray = json.optJSONArray("phases")
+            ?: throw IllegalStateException("El escenario generado no incluye las 3 fases esperadas.")
+        if (phasesArray.length() < 3) {
+            throw IllegalStateException("El escenario generado devolvió menos de 3 fases.")
+        }
+
+        val roles = listOf(LabPhaseRole.RECON, LabPhaseRole.AUDIT, LabPhaseRole.MITIGATION)
+        val builtPhases = mutableListOf<LabPhaseStep>()
+        val phaseOutputs = mutableMapOf<String, String>()
+
+        for (i in 0 until 3) {
+            val item = phasesArray.getJSONObject(i)
+            val phaseId = "${scenarioId}_p${i + 1}"
+            val rawRef = item.optString("referenceCommand").trim()
+            val rawTool = item.optString("acceptedTool").trim().lowercase()
+                .ifBlank { rawRef.substringBefore(" ").lowercase() }
+                .ifBlank { "nmap" }
+            val refCommand = rawRef.ifBlank { rawTool }
+
+            val reqArgGroups = mutableListOf<Set<String>>()
+            val reqArr = item.optJSONArray("requiredArgs")
+            if (reqArr != null) {
+                for (j in 0 until reqArr.length().coerceAtMost(2)) {
+                    val token = reqArr.optString(j).trim().lowercase()
+                    if (token.isNotBlank() && token != rawTool && !token.contains(" ")) {
+                        reqArgGroups.add(setOf(token))
+                    }
+                }
+            }
+
+            val acceptedAliases = when (rawTool) {
+                "ifconfig", "ip" -> setOf("ifconfig", "ip")
+                "ss", "netstat" -> setOf("ss", "netstat")
+                "dig", "nslookup" -> setOf("dig", "nslookup", "host")
+                "cat", "less", "head" -> setOf("cat", "less", "head", "tail")
+                "ufw", "iptables" -> setOf("ufw", "iptables")
+                "python", "python3" -> setOf("python3", "python")
+                else -> setOf(rawTool)
+            }
+
+            val step = LabPhaseStep(
+                id = phaseId,
+                phaseNumber = i + 1,
+                role = roles[i],
+                title = item.optString("title").ifBlank { "Paso ${i + 1} · ${roles[i].shortLabel}" },
+                objective = item.optString("objective").ifBlank { "Ejecuta el diagnóstico defensivo correspondiente a esta fase." },
+                hintLevel1 = item.optString("hintLevel1").ifBlank { "Utiliza la herramienta '$rawTool' para inspeccionar el objetivo." },
+                hintLevel2 = item.optString("hintLevel2").ifBlank { "Estructura sugerida: $refCommand" },
+                referenceCommand = refCommand,
+                clueRevealed = item.optString("clueRevealed").ifBlank { "Fase ${i + 1} verificada correctamente." },
+                matcher = PhaseCommandMatcher(
+                    acceptedTools = acceptedAliases,
+                    requiredArgGroups = reqArgGroups
+                )
+            )
+            builtPhases.add(step)
+            phaseOutputs[phaseId] = item.optString("simulatedOutput").trim().ifBlank {
+                "[Simulador CTF IA · Paso ${i + 1}/3]\nComando '$refCommand' ejecutado correctamente.\n${step.clueRevealed}"
+            }
+        }
+
+        return DynamicAiCtfScenario(
+            id = scenarioId,
+            title = title,
+            topic = topic,
+            difficulty = difficulty,
+            missionSummary = missionSummary,
+            completionFlag = completionFlag,
+            phases = builtPhases,
+            phaseOutputs = phaseOutputs
         )
     }
 }

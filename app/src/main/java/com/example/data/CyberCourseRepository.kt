@@ -5,6 +5,7 @@ import com.example.data.curriculum.BootcampModules1To2
 import com.example.data.curriculum.BootcampModules3To4
 import com.example.data.curriculum.BootcampModules5To6
 import com.example.data.curriculum.BootcampModules7To8
+import com.example.data.curriculum.MultiPhaseLabsCatalog
 import com.example.model.CourseModule
 import com.example.model.DeviceKind
 import com.example.model.PythonTemplate
@@ -85,12 +86,13 @@ object CyberCourseRepository {
         )
     )
 
-    fun getModules(): List<CourseModule> =
+    fun getModules(): List<CourseModule> = MultiPhaseLabsCatalog.enrichModules(
         BootcampModules1To2.getModules() +
             BootcampModules3To4.getModules() +
             BootcampModules5To6.getModules() +
             BootcampModules7To8.getModules() +
             listOf(BootcampModule9Mobile.getModule())
+    )
 
     fun getPythonTemplates(): List<PythonTemplate> = listOf(
         PythonTemplate(

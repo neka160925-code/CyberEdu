@@ -58,8 +58,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.CommandAnatomyEngine
+import com.example.model.DynamicCtfDifficulty
+import com.example.model.DynamicCtfTopic
 import com.example.model.WifiEncryption
 import com.example.ui.components.CyberCard
+import com.example.ui.components.DynamicAiCtfLauncherCard
 import com.example.ui.components.FreeExplorationToggleBar
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.CyberAmber
@@ -110,6 +113,8 @@ fun PracticeLabsScreen(
     onResetLab: () -> Unit,
     onToggleFreeExploration: (Boolean) -> Unit,
     onOpenApkAnalysisLab: () -> Unit = {},
+    onGenerateDynamicCtf: (DynamicCtfTopic, DynamicCtfDifficulty) -> Unit = { _, _ -> },
+    onResetDynamicCtfState: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -248,6 +253,8 @@ fun PracticeLabsScreen(
                 onOpenForensicCases = onOpenForensicCases,
                 onToggleFreeExploration = onToggleFreeExploration,
                 onOpenApkAnalysisLab = onOpenApkAnalysisLab,
+                onGenerateDynamicCtf = onGenerateDynamicCtf,
+                onResetDynamicCtfState = onResetDynamicCtfState,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -272,6 +279,8 @@ private fun PracticeLabsCatalogList(
     onOpenForensicCases: () -> Unit,
     onToggleFreeExploration: (Boolean) -> Unit,
     onOpenApkAnalysisLab: () -> Unit,
+    onGenerateDynamicCtf: (DynamicCtfTopic, DynamicCtfDifficulty) -> Unit,
+    onResetDynamicCtfState: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val solvedCases = uiState.forensicCases.count { it.isSolved }
@@ -322,6 +331,15 @@ private fun PracticeLabsCatalogList(
                         testTag = "labs_free_exploration_switch"
                     )
                 }
+            }
+
+            // RETO CTF DINÁMICO GENERADO CON IA (GEMINI)
+            item {
+                DynamicAiCtfLauncherCard(
+                    dynamicCtfState = uiState.dynamicCtfState,
+                    onGenerate = onGenerateDynamicCtf,
+                    onResetState = onResetDynamicCtfState
+                )
             }
 
             // NIVEL 1: Primeros Pasos y Consola

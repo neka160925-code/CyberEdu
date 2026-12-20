@@ -27,6 +27,7 @@ import com.example.data.FindingSeverity
 import com.example.data.ForensicCase
 import com.example.data.GitHubUpdateChecker
 import com.example.data.InstalledAppsAuditReport
+import com.example.data.LabPhaseCommandMatcher
 import com.example.data.LanHostResult
 import com.example.data.LocalHttpResponse
 import com.example.data.LocalNetworkInfo
@@ -48,6 +49,7 @@ import com.example.data.SimulatedTerminalEngine
 import com.example.data.StudyStreakSummary
 import com.example.data.SubnetCalculationResult
 import com.example.data.TcpPortScanResult
+import com.example.data.TerminalCommandResult
 import com.example.data.WakeOnLanResult
 import com.example.data.WebSecurityAuditResult
 import com.example.data.WifiLiveDetails
@@ -61,6 +63,8 @@ import com.example.model.CourseModule
 import com.example.model.CtfChallenge
 import com.example.model.CyberBadge
 import com.example.model.CyberRankInfo
+import com.example.model.DynamicCtfDifficulty
+import com.example.model.DynamicCtfTopic
 import com.example.model.LabValidationRule
 import com.example.model.MentorMessage
 import com.example.model.PracticeTarget
@@ -110,6 +114,15 @@ sealed interface ChallengeUiState {
         val evalError: String? = null
     ) : ChallengeUiState
     data class Error(val message: String) : ChallengeUiState
+}
+
+sealed interface DynamicCtfUiState {
+    data object Idle : DynamicCtfUiState
+    data class Generating(
+        val topic: DynamicCtfTopic,
+        val difficulty: DynamicCtfDifficulty
+    ) : DynamicCtfUiState
+    data class Error(val message: String) : DynamicCtfUiState
 }
 
 object LabValidationEvaluator {
@@ -229,6 +242,7 @@ data class CyberLabUiState(
     ),
     val mentorState: MentorRequestState = MentorRequestState.Idle,
     val challengeState: ChallengeUiState = ChallengeUiState.Idle,
+    val dynamicCtfState: DynamicCtfUiState = DynamicCtfUiState.Idle,
     val executedTerminalCommands: Set<String> = emptySet(),
     val hasRunPython: Boolean = false,
     val checkedAndroidChecklistIds: Set<String> = emptySet(),
@@ -392,6 +406,7 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
     private var activePwnedJob: Job? = null
     private var activeApkDownloadJob: Job? = null
     private var activePythonScriptGenJob: Job? = null
+    private var activeDynamicCtfJob: Job? = null
     private var localHttpServer: LocalVulnerableHttpServer? = null
     private var terminalSeq = 2L
 
@@ -423,7 +438,14 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
 
         _uiState.update { current ->
             val syncedActiveLab = current.activeLessonLab?.let { lab ->
-                if (lab.lessonId in saved.validatedLabLessonIds) lab.copy(isValidated = true) else lab
+                if (lab.lessonId in saved.validatedLabLessonIds) {
+                    lab.copy(
+                        isValidated = true,
+                        completedPhaseIds = lab.phases.map { it.id }.toSet()
+                    )
+                } else {
+                    lab
+                }
             }
             val syncedActiveCtf = current.activeCtfMission?.let { ctf ->
                 if (ctf.ctfId in saved.solvedCtfIds || ctf.ctfId in saved.pentestSolvedIds) ctf.copy(isSolved = true) else ctf
@@ -532,6 +554,13 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
     fun startLessonLab(lesson: CourseLesson) {
         val practice = lesson.practice
         val alreadyValidated = lesson.id in _uiState.value.validatedLabLessonIds
+        val hasPhases = practice.phases.isNotEmpty()
+        val initialCompletedPhases = if (alreadyValidated && hasPhases) {
+            practice.phases.map { it.id }.toSet()
+        } else {
+            emptySet()
+        }
+        val firstPhase = practice.phases.firstOrNull()
         val activeLab = ActiveLessonLab(
             lessonId = lesson.id,
             lessonTitle = lesson.title,
@@ -539,15 +568,41 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
             objective = practice.objective,
             validationRule = practice.validationRule,
             isValidated = alreadyValidated,
-            expectedCommand = practice.payload
+            expectedCommand = firstPhase?.referenceCommand ?: practice.payload,
+            phases = practice.phases,
+            completedPhaseIds = initialCompletedPhases,
+            completionFlag = practice.completionFlag,
+            revealedHintLevel = 0,
+            lastPhaseFeedback = null
         )
         when (practice.targetTab) {
             PracticeTarget.TERMINAL -> {
-                _uiState.update {
-                    it.copy(
+                val briefingEntry = if (hasPhases && firstPhase != null) {
+                    val statusLine = if (alreadyValidated) {
+                        "Estado: Misión ya completada (${practice.phases.size}/${practice.phases.size} fases). Bandera: ${practice.completionFlag}"
+                    } else {
+                        "Paso 1/${practice.phases.size} [${firstPhase.role.shortLabel}]: ${firstPhase.title}\n" +
+                            "Objetivo: ${firstPhase.objective}\n" +
+                            "Tip: Escribe el comando adecuado o usa el botón 'Pista 1/2' si necesitas orientación."
+                    }
+                    TerminalEntry(
+                        id = terminalSeq++,
+                        command = "mision --iniciar ${lesson.id}",
+                        output = "=== MISIÓN DE LABORATORIO: ${lesson.title} ===\n$statusLine"
+                    )
+                } else {
+                    null
+                }
+                _uiState.update { current ->
+                    current.copy(
                         activeLessonLab = activeLab,
                         consoleMode = ConsoleMode.TERMINAL,
-                        pendingTerminalCommand = practice.payload
+                        pendingTerminalCommand = if (hasPhases) "" else practice.payload,
+                        terminalHistory = if (briefingEntry != null) {
+                            (current.terminalHistory + briefingEntry).takeLast(50)
+                        } else {
+                            current.terminalHistory
+                        }
                     )
                 }
             }
@@ -569,8 +624,110 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun revealNextLabHint() {
+        _uiState.update { current ->
+            val lab = current.activeLessonLab ?: return@update current
+            if (lab.phases.isEmpty() || lab.isValidated) return@update current
+            val nextLevel = (lab.revealedHintLevel + 1).coerceAtMost(2)
+            current.copy(
+                activeLessonLab = lab.copy(
+                    revealedHintLevel = nextLevel,
+                    lastPhaseFeedback = null
+                )
+            )
+        }
+    }
+
     fun clearActiveLessonLab() {
         _uiState.update { it.copy(activeLessonLab = null) }
+    }
+
+    fun resetDynamicCtfState() {
+        activeDynamicCtfJob?.cancel()
+        _uiState.update { it.copy(dynamicCtfState = DynamicCtfUiState.Idle) }
+    }
+
+    fun generateDynamicCtfMission(
+        topic: DynamicCtfTopic,
+        difficulty: DynamicCtfDifficulty,
+        onScenarioReady: () -> Unit
+    ) {
+        activeDynamicCtfJob?.cancel()
+        _uiState.update {
+            it.copy(dynamicCtfState = DynamicCtfUiState.Generating(topic, difficulty))
+        }
+        activeDynamicCtfJob = viewModelScope.launch {
+            try {
+                val scenario = mentorRepo.generateDynamicCtfScenario(topic, difficulty)
+                val firstPhase = scenario.phases.first()
+                val dynamicLab = ActiveLessonLab(
+                    lessonId = scenario.id,
+                    lessonTitle = "CTF IA (${topic.label} · ${difficulty.label}): ${scenario.title}",
+                    targetTab = PracticeTarget.TERMINAL,
+                    objective = scenario.missionSummary,
+                    validationRule = LabValidationRule(
+                        expectedKeywordsInOutput = listOf(scenario.completionFlag),
+                        requiredInputFragment = null,
+                        successMessage = "¡Reto CTF Dinámico completado! Bandera capturada: ${scenario.completionFlag}"
+                    ),
+                    isValidated = false,
+                    expectedCommand = firstPhase.referenceCommand,
+                    phases = scenario.phases,
+                    completedPhaseIds = emptySet(),
+                    completionFlag = scenario.completionFlag,
+                    revealedHintLevel = 0,
+                    lastPhaseFeedback = null,
+                    isDynamicAiCtf = true,
+                    bonusXpReward = difficulty.xpReward,
+                    dynamicPhaseOutputs = scenario.phaseOutputs
+                )
+                val briefingEntry = TerminalEntry(
+                    id = terminalSeq++,
+                    command = "ctf-ia --generar --tema ${topic.name.lowercase()} --nivel ${difficulty.name.lowercase()}",
+                    output = """
+                        === 🎯 NUEVO RETO CTF DINÁMICO (IA) ===
+                        Misión: ${scenario.title}
+                        Tema: ${topic.label} | Dificultad: ${difficulty.label} | Recompensa: +${difficulty.xpReward} XP
+                        Contexto: ${scenario.missionSummary}
+
+                        Paso 1/3 [${firstPhase.role.shortLabel}]: ${firstPhase.title}
+                        Objetivo: ${firstPhase.objective}
+                        Tip: Escribe el comando en la consola o toca 'Pista 1/2' arriba si necesitas guía.
+                    """.trimIndent()
+                )
+                _uiState.update { current ->
+                    current.copy(
+                        dynamicCtfState = DynamicCtfUiState.Idle,
+                        activeCtfMission = null,
+                        activeLessonLab = dynamicLab,
+                        consoleMode = ConsoleMode.TERMINAL,
+                        pendingTerminalCommand = "",
+                        terminalHistory = (current.terminalHistory + briefingEntry).takeLast(50)
+                    )
+                }
+                onScenarioReady()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Timeout generating dynamic CTF scenario", e)
+                _uiState.update {
+                    it.copy(
+                        dynamicCtfState = DynamicCtfUiState.Error(
+                            "La IA tardó demasiado en responder. Verifica tu conexión e inténtalo de nuevo."
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Error generating dynamic CTF scenario", e)
+                _uiState.update {
+                    it.copy(
+                        dynamicCtfState = DynamicCtfUiState.Error(
+                            "No se pudo generar el reto CTF con Gemini: ${e.localizedMessage ?: "error inesperado"}."
+                        )
+                    )
+                }
+            }
+        }
     }
 
     fun setFreeExplorationMode(enabled: Boolean) {
@@ -2077,7 +2234,25 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
 
     fun executeTerminalCommand(command: String) {
         val trimmed = command.trim()
-        val result = SimulatedTerminalEngine.execute(trimmed, _uiState.value.routerLab)
+        val preActiveLab = _uiState.value.activeLessonLab
+        val dynamicPhaseHit = preActiveLab
+            ?.takeIf { it.isDynamicAiCtf && !it.isValidated }
+            ?.currentPhase
+            ?.takeIf { phase ->
+                LabPhaseCommandMatcher.matchesPhase(
+                    phase = phase,
+                    rawCommand = trimmed,
+                    terminalOutput = "",
+                    isError = false
+                )
+            }
+        val result = if (dynamicPhaseHit != null) {
+            val simulatedOut = preActiveLab.dynamicPhaseOutputs[dynamicPhaseHit.id]
+                ?: "[Simulador CTF IA]\nComando ejecutado correctamente.\n${dynamicPhaseHit.clueRevealed}"
+            TerminalCommandResult(output = simulatedOut, isError = false)
+        } else {
+            SimulatedTerminalEngine.execute(trimmed, _uiState.value.routerLab)
+        }
         if (result.shouldClear) {
             _uiState.update { it.copy(terminalHistory = emptyList(), pendingTerminalCommand = "") }
             return
@@ -2115,26 +2290,116 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
         }
 
         val activeLab = _uiState.value.activeLessonLab
-        if (activeLab != null && activeLab.targetTab == PracticeTarget.TERMINAL) {
-            val passed = LabValidationEvaluator.evaluate(
-                rule = activeLab.validationRule,
-                userInput = trimmed,
-                output = result.output,
-                hasError = result.isError
-            )
-            if (passed) {
-                _uiState.update { current ->
-                    current.copy(
-                        activeLessonLab = current.activeLessonLab?.copy(isValidated = true)
-                    )
+        if (activeLab != null && activeLab.targetTab == PracticeTarget.TERMINAL && !activeLab.isValidated) {
+            if (activeLab.phases.isNotEmpty()) {
+                val currentPhase = activeLab.currentPhase
+                if (currentPhase != null) {
+                    val matchedCurrent = dynamicPhaseHit?.id == currentPhase.id ||
+                        LabPhaseCommandMatcher.matchesPhase(
+                            phase = currentPhase,
+                            rawCommand = trimmed,
+                            terminalOutput = result.output,
+                            isError = result.isError
+                        )
+                    if (matchedCurrent) {
+                        val updatedCompleted = activeLab.completedPhaseIds + currentPhase.id
+                        val allDone = activeLab.phases.all { it.id in updatedCompleted }
+                        val nextPhase = activeLab.phases.firstOrNull { it.id !in updatedCompleted }
+                        val feedbackText = if (allDone) {
+                            "[✓ PASO ${currentPhase.phaseNumber}/${activeLab.totalPhases} COMPLETADO] ${currentPhase.clueRevealed}\n" +
+                                "[★ MISIÓN COMPLETADA] Bandera verificada: ${activeLab.completionFlag}"
+                        } else {
+                            "[✓ PASO ${currentPhase.phaseNumber}/${activeLab.totalPhases} COMPLETADO] ${currentPhase.clueRevealed}\n" +
+                                "[→ SIGUIENTE PASO ${nextPhase!!.phaseNumber}/${activeLab.totalPhases} · ${nextPhase.role.shortLabel}] ${nextPhase.title}\n" +
+                                "Objetivo: ${nextPhase.objective}"
+                        }
+                        val progressEntry = TerminalEntry(
+                            id = terminalSeq++,
+                            command = "sistema --verificar-paso ${currentPhase.phaseNumber}/${activeLab.totalPhases}",
+                            output = feedbackText,
+                            isError = false
+                        )
+                        _uiState.update { current ->
+                            current.copy(
+                                terminalHistory = (current.terminalHistory + progressEntry).takeLast(50),
+                                activeLessonLab = current.activeLessonLab?.copy(
+                                    completedPhaseIds = updatedCompleted,
+                                    isValidated = allDone,
+                                    revealedHintLevel = 0,
+                                    expectedCommand = nextPhase?.referenceCommand ?: currentPhase.referenceCommand,
+                                    lastPhaseFeedback = if (allDone) {
+                                        "¡Misión completada! ${activeLab.completionFlag}"
+                                    } else {
+                                        "Paso ${currentPhase.phaseNumber}/${activeLab.totalPhases} superado · Avanzaste al Paso ${nextPhase!!.phaseNumber}/${activeLab.totalPhases}"
+                                    }
+                                )
+                            )
+                        }
+                        if (allDone) {
+                            viewModelScope.launch {
+                                if (activeLab.isDynamicAiCtf) {
+                                    val awarded = prefsRepo.awardXpOnce(
+                                        rewardKey = "dynamic_ctf:${activeLab.lessonId}",
+                                        amount = activeLab.bonusXpReward
+                                    )
+                                    prefsRepo.recordDailyStudyActivity()
+                                    if (awarded) {
+                                        showXpNotice("+${activeLab.bonusXpReward} XP extra · ¡Bandera capturada: ${activeLab.completionFlag}!")
+                                    } else {
+                                        showXpNotice("¡Bandera CTF verificada: ${activeLab.completionFlag}!")
+                                    }
+                                } else {
+                                    val outcome = prefsRepo.markLessonLabValidated(activeLab.lessonId)
+                                    prefsRepo.recordDailyStudyActivity()
+                                    when {
+                                        outcome.lessonJustCompleted -> showXpNotice("+${outcome.xpEarned} XP · ¡Clase completada al 100%!")
+                                        outcome.xpEarned > 0 -> showXpNotice("+${outcome.xpEarned} XP · ${activeLab.validationRule.successMessage}")
+                                        else -> showXpNotice(activeLab.validationRule.successMessage)
+                                    }
+                                }
+                            }
+                        } else {
+                            showXpNotice("Paso ${currentPhase.phaseNumber}/${activeLab.totalPhases} completado · Siguiente fase desbloqueada")
+                        }
+                    } else if (!result.isError && trimmed.isNotEmpty() && trimmed.lowercase() != "help") {
+                        val laterPhase = LabPhaseCommandMatcher.matchesAnyLaterPhase(
+                            phases = activeLab.phases,
+                            currentPhaseIndex = activeLab.currentPhaseIndex,
+                            rawCommand = trimmed,
+                            terminalOutput = result.output
+                        )
+                        if (laterPhase != null) {
+                            _uiState.update { current ->
+                                current.copy(
+                                    activeLessonLab = current.activeLessonLab?.copy(
+                                        lastPhaseFeedback = "Ese comando corresponde al Paso ${laterPhase.phaseNumber}/${activeLab.totalPhases}. Completa primero el Paso ${currentPhase.phaseNumber}/${activeLab.totalPhases}."
+                                    )
+                                )
+                            }
+                        }
+                    }
                 }
-                viewModelScope.launch {
-                    val outcome = prefsRepo.markLessonLabValidated(activeLab.lessonId)
-                    prefsRepo.recordDailyStudyActivity()
-                    when {
-                        outcome.lessonJustCompleted -> showXpNotice("+${outcome.xpEarned} XP · ¡Clase completada al 100%!")
-                        outcome.xpEarned > 0 -> showXpNotice("+${outcome.xpEarned} XP · ${activeLab.validationRule.successMessage}")
-                        else -> showXpNotice(activeLab.validationRule.successMessage)
+            } else {
+                val passed = LabValidationEvaluator.evaluate(
+                    rule = activeLab.validationRule,
+                    userInput = trimmed,
+                    output = result.output,
+                    hasError = result.isError
+                )
+                if (passed) {
+                    _uiState.update { current ->
+                        current.copy(
+                            activeLessonLab = current.activeLessonLab?.copy(isValidated = true)
+                        )
+                    }
+                    viewModelScope.launch {
+                        val outcome = prefsRepo.markLessonLabValidated(activeLab.lessonId)
+                        prefsRepo.recordDailyStudyActivity()
+                        when {
+                            outcome.lessonJustCompleted -> showXpNotice("+${outcome.xpEarned} XP · ¡Clase completada al 100%!")
+                            outcome.xpEarned > 0 -> showXpNotice("+${outcome.xpEarned} XP · ${activeLab.validationRule.successMessage}")
+                            else -> showXpNotice(activeLab.validationRule.successMessage)
+                        }
                     }
                 }
             }

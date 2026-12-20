@@ -512,7 +512,13 @@ fun CyberLabApp(
                             },
                             onResetLab = viewModel::resetRouterLab,
                             onToggleFreeExploration = viewModel::setFreeExplorationMode,
-                            onOpenApkAnalysisLab = { navController.navigate(AppRoutes.APK_ANALYSIS_LAB) }
+                            onOpenApkAnalysisLab = { navController.navigate(AppRoutes.APK_ANALYSIS_LAB) },
+                            onGenerateDynamicCtf = { topic, difficulty ->
+                                viewModel.generateDynamicCtfMission(topic, difficulty) {
+                                    navigateToTab(AppRoutes.CONSOLE)
+                                }
+                            },
+                            onResetDynamicCtfState = viewModel::resetDynamicCtfState
                         )
                     }
 
@@ -536,11 +542,16 @@ fun CyberLabApp(
                                 handlePracticeLaunch(target, payload)
                             },
                             onBackToActiveLesson = { activeLessonId ->
-                                navController.navigate(AppRoutes.lessonDetail(activeLessonId)) {
-                                    launchSingleTop = true
+                                if (uiState.activeLessonLab?.isDynamicAiCtf == true || activeLessonId.startsWith("dyn_ctf_")) {
+                                    navigateToTab(AppRoutes.LAB)
+                                } else {
+                                    navController.navigate(AppRoutes.lessonDetail(activeLessonId)) {
+                                        launchSingleTop = true
+                                    }
                                 }
                             },
                             onDismissActiveLessonLab = viewModel::clearActiveLessonLab,
+                            onRevealLabHint = viewModel::revealNextLabHint,
                             onBackToCtfArena = {
                                 val targetRoute = if (uiState.activeCtfMission?.ctfId?.startsWith("pc_") == true) {
                                     AppRoutes.PENTEST_SANDBOX

@@ -26,6 +26,47 @@ data class RealWorldCaseStudy(
     val defenseSteps: List<String>
 )
 
+enum class LabPhaseRole(val label: String, val shortLabel: String) {
+    RECON("Reconocimiento", "Recon"),
+    AUDIT("Análisis y Auditoría", "Auditoría"),
+    EXPLOIT_OR_DIAG("Diagnóstico y Verificación", "Diagnóstico"),
+    MITIGATION("Mitigación y Hardening (Blue Team)", "Defensa")
+}
+
+data class PhaseCommandMatcher(
+    /** Accepted base command names (e.g. setOf("nmap"), setOf("gobuster", "dirb"), setOf("ip", "ifconfig")). */
+    val acceptedTools: Set<String>,
+    /**
+     * Each inner Set is an OR-group; ALL outer groups must be satisfied (AND of ORs).
+     * Tokens are normalized so `-p23` matches `-p` + `23`, combined flags like `-tulnp` expand to `-t`, `-u`, `-l`, `-n`, `-p`,
+     * and argument order does not matter.
+     */
+    val requiredArgGroups: List<Set<String>> = emptyList(),
+    /** Optional substring checks on the simulated terminal output (all must match if non-empty). */
+    val requiredOutputKeywords: List<String> = emptyList(),
+    /** Optional alternative full-command matchers for equivalent ways to complete the same phase. */
+    val alternativeMatchers: List<PhaseCommandMatcher> = emptyList()
+)
+
+data class LabPhaseStep(
+    val id: String,
+    val phaseNumber: Int,
+    val role: LabPhaseRole,
+    /** Technical mission title without spoiling the literal command. */
+    val title: String,
+    /** Realistic technical prompt describing what to investigate, verify, or remediate without giving away the exact command. */
+    val objective: String,
+    /** Level 1 Hint: Recommended tool and investigative approach (no full command). */
+    val hintLevel1: String,
+    /** Level 2 Hint: Recommended command structure, flags, and target syntax. */
+    val hintLevel2: String,
+    /** Canonical reference command (used for Termux export / anatomy ONLY when unlocked or explicitly requested, never spoiled upfront). */
+    val referenceCommand: String,
+    /** Realistic clue summary explaining what was uncovered to unlock the next phase. */
+    val clueRevealed: String,
+    val matcher: PhaseCommandMatcher
+)
+
 data class LabValidationRule(
     val expectedKeywordsInOutput: List<String>,
     val requireAnyKeyword: Boolean = false,
@@ -38,7 +79,10 @@ data class LessonPractice(
     val targetTab: PracticeTarget,
     val payload: String,
     val objective: String,
-    val validationRule: LabValidationRule
+    val validationRule: LabValidationRule,
+    val phases: List<LabPhaseStep> = emptyList(),
+    val completionFlag: String = "",
+    val optionalPythonSnippet: String? = null
 )
 
 data class ActiveLessonLab(
@@ -48,8 +92,34 @@ data class ActiveLessonLab(
     val objective: String,
     val validationRule: LabValidationRule,
     val isValidated: Boolean = false,
-    val expectedCommand: String = ""
-)
+    val expectedCommand: String = "",
+    val phases: List<LabPhaseStep> = emptyList(),
+    val completedPhaseIds: Set<String> = emptySet(),
+    val completionFlag: String = "",
+    /** Current progressive hint level unlocked for the active phase: 0 = none, 1 = approach/tool, 2 = structure/flags. */
+    val revealedHintLevel: Int = 0,
+    val lastPhaseFeedback: String? = null,
+    val isDynamicAiCtf: Boolean = false,
+    val bonusXpReward: Int = 50,
+    /** Simulated terminal output keyed by LabPhaseStep.id for AI-generated dynamic CTF scenarios. */
+    val dynamicPhaseOutputs: Map<String, String> = emptyMap()
+) {
+    val totalPhases: Int
+        get() = phases.size
+
+    val currentPhaseIndex: Int
+        get() {
+            if (phases.isEmpty()) return 0
+            val idx = phases.indexOfFirst { it.id !in completedPhaseIds }
+            return if (idx == -1) phases.lastIndex else idx
+        }
+
+    val currentPhase: LabPhaseStep?
+        get() = phases.getOrNull(currentPhaseIndex)
+
+    val completedPhasesCount: Int
+        get() = phases.count { it.id in completedPhaseIds }
+}
 
 enum class PracticeTarget {
     TERMINAL,
@@ -343,4 +413,29 @@ data class ActiveCtfMission(
     val expectedFlag: String,
     val isSolved: Boolean = false
 )
+
+enum class DynamicCtfTopic(val label: String, val focusSummary: String) {
+    REDES("Redes", "diagnóstico de subred, puertos, DNS, ARP y firewall defensivo"),
+    WEB("Web", "auditoría de cabeceras HTTP/HTTPS, cookies seguras, CSP y configuración web"),
+    LINUX("Linux", "inspección de logs, permisos de archivos, servicios systemd y hardening local"),
+    CRIPTOGRAFIA("Criptografía", "certificados TLS con OpenSSL, huellas SHA-256 e integridad de archivos")
+}
+
+enum class DynamicCtfDifficulty(val label: String, val xpReward: Int) {
+    BASICO("Básico", 100),
+    INTERMEDIO("Intermedio", 150),
+    AVANZADO("Avanzado", 200)
+}
+
+data class DynamicAiCtfScenario(
+    val id: String,
+    val title: String,
+    val topic: DynamicCtfTopic,
+    val difficulty: DynamicCtfDifficulty,
+    val missionSummary: String,
+    val completionFlag: String,
+    val phases: List<LabPhaseStep>,
+    val phaseOutputs: Map<String, String>
+)
+
 
