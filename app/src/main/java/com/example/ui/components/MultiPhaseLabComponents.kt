@@ -25,8 +25,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentPasteGo
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Lock
@@ -46,10 +50,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -58,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.data.CommandAnatomyEngine
 import com.example.model.ActiveLessonLab
 import com.example.model.PracticeTarget
 import com.example.ui.theme.CyberAmber
@@ -82,6 +89,7 @@ fun ActiveLessonLabMissionBar(
     onInsertCommand: (String) -> Unit,
     onRunInTermux: (String) -> Unit,
     onDismiss: () -> Unit,
+    isKeyboardOpen: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val hasPhases = activeLab.phases.isNotEmpty()
@@ -96,6 +104,9 @@ fun ActiveLessonLabMissionBar(
     var showChecklistDialog by remember(activeLab.lessonId, activeLab.isValidated) { mutableStateOf(false) }
     var hintStripExpanded by remember(activeLab.lessonId, activeLab.currentPhaseIndex, activeLab.revealedHintLevel) {
         mutableStateOf(activeLab.revealedHintLevel > 0)
+    }
+    var phaseGuideExpanded by rememberSaveable(activeLab.lessonId, activeLab.currentPhaseIndex) {
+        mutableStateOf(false)
     }
 
     Column(
@@ -300,6 +311,166 @@ fun ActiveLessonLabMissionBar(
                                 maxLines = 1,
                                 softWrap = false
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Collapsible Phase Explanatory Guide: "📖 Cómo resolver este paso"
+        val guideCommand = currentPhase?.referenceCommand?.takeIf { it.isNotBlank() }
+            ?: activeLab.expectedCommand.takeIf { it.isNotBlank() }
+        if (!activeLab.isValidated &&
+            activeLab.targetTab == PracticeTarget.TERMINAL &&
+            guideCommand != null &&
+            !isKeyboardOpen
+        ) {
+            val stepLabel = if (hasPhases && currentPhase != null) {
+                "Paso ${currentPhase.phaseNumber}/${activeLab.totalPhases}"
+            } else {
+                "Práctica"
+            }
+            val plainObjective = currentPhase?.objective ?: activeLab.objective
+            val toolToken = remember(guideCommand) {
+                CommandAnatomyEngine.parseCommandAnatomy(guideCommand).firstOrNull()
+            }
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("phase_how_to_solve_card"),
+                shape = RoundedCornerShape(12.dp),
+                color = CyberSurface,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (phaseGuideExpanded) CyberGreen.copy(alpha = 0.65f) else CyberBorder
+                )
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable { phaseGuideExpanded = !phaseGuideExpanded }
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .testTag("phase_how_to_solve_toggle"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = "Cómo resolver este paso",
+                                tint = CyberGreen,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "📖 Cómo resolver este paso ($stepLabel)",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                ),
+                                color = CyberGreen,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = if (phaseGuideExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = if (phaseGuideExpanded) "Ocultar guía del paso" else "Mostrar guía del paso",
+                            tint = CyberGreen,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    AnimatedVisibility(visible = phaseGuideExpanded) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 220.dp)
+                                .verticalScroll(rememberScrollState())
+                                .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // Plain-language explanation of action & tool
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                color = CyberSurfaceElevated,
+                                border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.4f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "¿Qué debes hacer ahora?",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = CyberCyan
+                                    )
+                                    Text(
+                                        text = plainObjective,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontSize = 12.sp,
+                                            lineHeight = 17.sp
+                                        ),
+                                        color = CyberTextPrimary
+                                    )
+                                    if (toolToken != null) {
+                                        Text(
+                                            text = "Herramienta: ${toolToken.token} — ${toolToken.explanation}",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 11.sp,
+                                                lineHeight = 15.sp
+                                            ),
+                                            color = CyberAmber
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Example command anatomy breakdown
+                            CommandAnatomyBreakdown(
+                                command = guideCommand,
+                                headerLabel = "Anatomía del comando ejemplo ($stepLabel)"
+                            )
+
+                            // One-tap button to place example command into the console input
+                            Button(
+                                onClick = {
+                                    onInsertCommand(guideCommand)
+                                    phaseGuideExpanded = false
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = CyberGreen,
+                                    contentColor = Color(0xFF062112)
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("phase_guide_insert_cmd_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentPasteGo,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "📋 Poner comando en consola",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                 }

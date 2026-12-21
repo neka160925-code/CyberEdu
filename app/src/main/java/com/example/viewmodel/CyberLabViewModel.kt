@@ -49,6 +49,7 @@ import com.example.data.SimulatedTerminalEngine
 import com.example.data.StudyStreakSummary
 import com.example.data.SubnetCalculationResult
 import com.example.data.TcpPortScanResult
+import com.example.data.TerminalCheatSheetCatalog
 import com.example.data.TerminalCommandResult
 import com.example.data.WakeOnLanResult
 import com.example.data.WebOwaspBrowserState
@@ -2279,7 +2280,12 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                     isError = false
                 )
             }
-        val portalOutcome = if (dynamicPhaseHit == null && WebOwaspPortalEngine.isPortalCommand(trimmed)) {
+        val incompleteHint = if (dynamicPhaseHit == null) {
+            TerminalCheatSheetCatalog.buildIncompleteCommandGuidance(trimmed, preActiveLab)
+        } else {
+            null
+        }
+        val portalOutcome = if (dynamicPhaseHit == null && incompleteHint == null && WebOwaspPortalEngine.isPortalCommand(trimmed)) {
             WebOwaspPortalEngine.executeTerminalCommand(trimmed, _uiState.value.webOwaspBrowser.flags)
         } else {
             null
@@ -2290,6 +2296,7 @@ class CyberLabViewModel(application: Application) : AndroidViewModel(application
                     ?: "[Simulador CTF IA]\nComando ejecutado correctamente.\n${dynamicPhaseHit.clueRevealed}"
                 TerminalCommandResult(output = simulatedOut, isError = false)
             }
+            incompleteHint != null -> TerminalCommandResult(output = incompleteHint, isError = false)
             portalOutcome != null -> portalOutcome.result
             else -> SimulatedTerminalEngine.execute(trimmed, _uiState.value.routerLab)
         }

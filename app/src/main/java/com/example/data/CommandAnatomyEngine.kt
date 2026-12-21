@@ -75,6 +75,15 @@ object CommandAnatomyEngine {
         "dig" to "Consulta registros DNS detallados (A, MX, TXT, NS) de un dominio.",
         "tcpdump" to "Captura y muestra paquetes de red para ver si el tráfico viaja cifrado o en texto plano.",
         "iptables" to "Firewall de Linux: muestra o configura reglas para permitir o bloquear tráfico.",
+        "ufw" to "Firewall sencillo de Linux (Uncomplicated Firewall) para permitir o bloquear puertos e IPs.",
+        "systemctl" to "Administrador de servicios de Linux: revisa estado, detiene o desactiva servicios.",
+        "openssl" to "Herramienta criptográfica para auditar certificados TLS/SSL y claves.",
+        "iwlist" to "Herramienta de diagnóstico inalámbrico para revisar cifrado Wi-Fi y estado de WPS.",
+        "file" to "Inspecciona los bytes reales (Magic Bytes) para confirmar el formato verdadero de un archivo.",
+        "xxd" to "Visor hexadecimal para revisar firmas y encabezados binarios de un archivo.",
+        "strings" to "Extrae texto legible oculto dentro de imágenes, documentos o binarios.",
+        "adb" to "Android Debug Bridge: audita y cierra la depuración USB local.",
+        "fail2ban-client" to "Monitor defensivo que consulta y bloquea IPs con múltiples intentos fallidos.",
         "traceroute" to "Muestra paso a paso los saltos de routers por los que pasa tu tráfico.",
         "sha256sum" to "Calcula la huella digital SHA-256 única de un archivo para verificar integridad.",
         "exiftool" to "Inspecciona metadatos ocultos (como modelo de cámara o GPS) en fotos y archivos.",
@@ -88,6 +97,7 @@ object CommandAnatomyEngine {
         "nginx" to "Servidor web y proxy inverso donde se configuran reglas de bloqueo, autoindex y cabeceras HTTP.",
         "sed" to "Editor de texto en línea de comandos para aplicar parches y endurecer archivos de configuración.",
         "python" to "Ejecuta scripts escritos en lenguaje Python desde la terminal.",
+        "python3" to "Ejecuta scripts escritos en Python 3 desde la terminal.",
         "help" to "Muestra la lista completa de comandos disponibles en este laboratorio.",
         "clear" to "Limpia la pantalla de la terminal para trabajar con más orden."
     )
@@ -471,8 +481,13 @@ object CommandAnatomyEngine {
 
     private fun isSubcommand(tool: String, index: Int, tokenLower: String): Boolean {
         if (index != 1) return false
-        return (tool == "pkg" || tool == "apt") && tokenLower in setOf("update", "upgrade", "install", "search", "list") ||
-            (tool == "ip" && tokenLower in setOf("a", "addr", "route", "link"))
+        return ((tool == "pkg" || tool == "apt") && tokenLower in setOf("update", "upgrade", "install", "search", "list")) ||
+            (tool == "ip" && tokenLower in setOf("a", "addr", "route", "link", "neigh", "neighbor")) ||
+            (tool == "ufw" && tokenLower in setOf("status", "enable", "disable", "deny", "allow", "reject")) ||
+            (tool == "systemctl" && tokenLower in setOf("status", "start", "stop", "restart", "reload", "enable", "disable")) ||
+            (tool == "gobuster" && tokenLower in setOf("dir", "dns", "vhost")) ||
+            (tool == "openssl" && tokenLower in setOf("x509", "s_client", "dgst")) ||
+            (tool == "adb" && tokenLower in setOf("devices", "kill-server", "start-server"))
     }
 
     private fun explainSubcommand(tool: String, sub: String): String = when {
@@ -481,6 +496,18 @@ object CommandAnatomyEngine {
         (tool == "pkg" || tool == "apt") && sub == "install" -> "Descarga e instala una herramienta nueva en Termux/Linux."
         tool == "ip" && (sub == "a" || sub == "addr") -> "Subcomando para mostrar todas tus direcciones IP."
         tool == "ip" && sub == "route" -> "Muestra la ruta por defecto (puerta de enlace / router)."
+        tool == "ip" && (sub == "neigh" || sub == "neighbor") -> "Lista los equipos vecinos con su IP y dirección MAC."
+        tool == "ufw" && sub == "status" -> "Muestra el estado del firewall y todas las reglas activas."
+        tool == "ufw" && sub == "enable" -> "Activa el firewall UFW con protección entrante por defecto."
+        tool == "ufw" && sub == "deny" -> "Bloquea el tráfico entrante hacia el puerto o desde la IP indicada."
+        tool == "ufw" && sub == "allow" -> "Permite explícitamente el acceso al puerto o IP indicada."
+        tool == "systemctl" && sub == "status" -> "Consulta si el servicio está activo y sin errores."
+        tool == "systemctl" && (sub == "stop" || sub == "disable") -> "Detiene o deshabilita el servicio para reducir superficie de riesgo."
+        tool == "systemctl" && (sub == "reload" || sub == "restart") -> "Recarga el servicio aplicando los nuevos ajustes de seguridad."
+        tool == "gobuster" && sub == "dir" -> "Modo enumeración de directorios y archivos en un servidor web."
+        tool == "openssl" && sub == "x509" -> "Inspecciona los detalles y vigencia de un certificado TLS/SSL."
+        tool == "adb" && sub == "devices" -> "Lista dispositivos con depuración USB conectada."
+        tool == "adb" && sub == "kill-server" -> "Detiene el servidor local ADB para cerrar la depuración."
         else -> "Subcomando que indica la acción específica a realizar."
     }
 
@@ -494,6 +521,9 @@ object CommandAnatomyEngine {
         if (tool == "curl" && flagLower == "-s") {
             return "Modo silencioso: muestra la respuesta directa sin barras de descarga."
         }
+        if (tool == "exiftool" && (flagLower == "-all=" || flagLower == "-gps:all=")) {
+            return "Elimina todos los metadatos EXIF/GPS embebidos en el archivo."
+        }
         return knownFlags[flagLower] ?: "Bandera u opción que modifica el comportamiento de $tool."
     }
 
@@ -503,11 +533,19 @@ object CommandAnatomyEngine {
             lower.startsWith("https://") ||
             lower.startsWith("/") ||
             Regex("^\\d{1,3}(\\.\\d{1,3}){3}(/\\d{1,2})?$").matches(token) ||
+            Regex("^\\d{1,5}(/(tcp|udp))?$").matches(lower) ||
             lower.endsWith(".log") ||
             lower.endsWith(".cfg") ||
+            lower.endsWith(".conf") ||
             lower.endsWith(".txt") ||
+            lower.endsWith(".py") ||
+            lower.endsWith(".pem") ||
+            lower.endsWith(".xml") ||
+            lower.endsWith(".eml") ||
+            lower.endsWith(".pdf") ||
             lower.endsWith(".jpg") ||
             lower.endsWith(".local") ||
+            lower.endsWith(".lab") ||
             lower.endsWith(".edu") ||
             lower.endsWith(".com")
     }
@@ -515,25 +553,41 @@ object CommandAnatomyEngine {
     private fun explainTarget(token: String): String {
         val lower = token.lowercase()
         return when {
+            Regex("^\\d{1,5}/(tcp|udp)$").matches(lower) -> {
+                val port = lower.substringBefore("/")
+                val proto = lower.substringAfter("/").uppercase()
+                "Puerto $port sobre protocolo $proto al que se aplica la regla de firewall."
+            }
+            Regex("^\\d{1,5}$").matches(lower) -> "Número de puerto o permiso ($token) sobre el que actúa el comando."
             token.endsWith("/24") -> "Subred completa ($token): analiza todos los equipos conectados en ese rango."
             token == "192.168.1.254" -> "IP del módem/router virtual (puerta de enlace del laboratorio)."
             token == "192.168.1.45" -> "IP de la cámara IP simulada en el laboratorio."
             token == "127.0.0.1" -> "Tu propio dispositivo (dirección local loopback)."
             token.startsWith("10.10.20.") -> "IP de la máquina objetivo dentro del Sandbox Pentest."
+            lower.contains("portal-auditoria.lab") -> "URL del servidor web educativo aislado (OWASP Lab)."
             Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(token) -> "Dirección IP del dispositivo objetivo a consultar."
             lower.startsWith("http://") || lower.startsWith("https://") -> "Dirección web (URL) que se va a inspeccionar."
             lower.startsWith("/") -> "Ruta exacta del archivo o carpeta dentro del sistema Linux."
             lower.endsWith(".log") -> "Archivo de registro (log) donde se guardan eventos y accesos."
-            lower.endsWith(".cfg") || lower.endsWith(".txt") -> "Archivo de texto o configuración que vamos a leer."
-            lower.endsWith(".jpg") -> "Imagen objetivo para revisar sus metadatos ocultos."
+            lower.endsWith(".cfg") || lower.endsWith(".conf") || lower.endsWith(".txt") -> "Archivo de configuración o texto del laboratorio."
+            lower.endsWith(".py") -> "Script Python defensivo que vamos a revisar o ejecutar."
+            lower.endsWith(".pem") -> "Archivo de certificado digital TLS/SSL."
+            lower.endsWith(".xml") -> "Archivo de configuración o manifiesto Android."
+            lower.endsWith(".jpg") || lower.endsWith(".pdf") -> "Archivo objetivo para revisar metadatos o firma real."
             else -> "Dominio o destino sobre el que actúa el comando."
         }
     }
 
-    private fun explainArgument(tool: String, token: String): String = when (tool) {
-        "grep" -> "Palabra o patrón de texto que queremos buscar dentro del archivo."
-        "pkg", "apt" -> "Nombre de la herramienta que vas a instalar (ej. $token)."
-        else -> "Valor o parámetro adicional para completar el comando."
+    private fun explainArgument(tool: String, token: String): String {
+        val lower = token.lowercase()
+        return when {
+            tool == "ufw" && lower == "from" -> "Indica que la regla se aplica al tráfico originado desde la IP siguiente."
+            tool == "chmod" && Regex("^[0-7]{3,4}$").matches(lower) -> "Permisos Linux ($token): define quién puede leer, escribir o ejecutar."
+            tool == "sed" && lower.startsWith("s/") -> "Regla de sustitución: reemplaza el ajuste inseguro por la versión endurecida."
+            tool == "grep" -> "Palabra o patrón de texto que queremos buscar dentro del archivo."
+            tool == "pkg" || tool == "apt" -> "Nombre de la herramienta que vas a instalar (ej. $token)."
+            else -> "Valor o parámetro adicional para completar el comando."
+        }
     }
 
     private fun findClosestTool(input: String): String? {

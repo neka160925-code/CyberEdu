@@ -141,6 +141,7 @@ import com.example.ui.components.PythonSavedScriptsCard
 import com.example.ui.components.PythonTemplateSelectorCard
 import com.example.ui.components.RunInTermuxButton
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.TerminalCommandCheatSheetBottomSheet
 import com.example.ui.components.WebPortalMiniBrowserCard
 import com.example.ui.components.rememberTermuxCommandLauncher
 import com.example.ui.theme.CyberAmber
@@ -444,6 +445,7 @@ fun ConsoleScreen(
             Spacer(modifier = Modifier.height(6.dp))
 
             val activeLab = uiState.activeLessonLab
+            val topImeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             if (activeLab != null && uiState.consoleMode != ConsoleMode.GUIDE) {
                 ActiveLessonLabMissionBar(
                     activeLab = activeLab,
@@ -451,7 +453,8 @@ fun ConsoleScreen(
                     onRevealNextHint = onRevealLabHint,
                     onInsertCommand = { cmd -> insertedLabCommand = cmd },
                     onRunInTermux = launchInTermux,
-                    onDismiss = onDismissActiveLessonLab
+                    onDismiss = onDismissActiveLessonLab,
+                    isKeyboardOpen = topImeOpen
                 )
                 Spacer(modifier = Modifier.height(6.dp))
             }
@@ -762,6 +765,7 @@ private fun SimulatedTerminalPane(
     var lastProcessedEntryId by remember { mutableStateOf(uiState.terminalHistory.lastOrNull()?.id ?: -1L) }
     var autoHelpDiagnostic by remember { mutableStateOf<FriendlyCommandDiagnostic?>(null) }
     var showGuideDialog by remember { mutableStateOf(false) }
+    var showCheatSheetSheet by remember { mutableStateOf(false) }
     var showAutoHelpDialog by remember { mutableStateOf(false) }
 
     val isWebOwaspActive = WebOwaspPortalEngine.isWebOwaspLesson(uiState.activeLessonLab?.lessonId)
@@ -1117,18 +1121,18 @@ private fun SimulatedTerminalPane(
                 .fillMaxSize()
                 .padding(scaffoldPadding)
         ) {
-            // 1. Single compact status header: environment + IP + "Ver guía" button
+            // 1. Single compact status header: environment + IP + "📖 Chuleta" + "Guía"
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = buildAnnotatedString {
                         withStyle(SpanStyle(color = CyberCyan, fontWeight = FontWeight.SemiBold)) {
-                            append("Entorno Simulado · CasaLab_WiFi · ")
+                            append("CasaLab · ")
                         }
                         withStyle(
                             SpanStyle(
@@ -1144,16 +1148,34 @@ private fun SimulatedTerminalPane(
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 6.dp)
+                    modifier = Modifier.weight(1f)
                 )
+                OutlinedButton(
+                    onClick = { showCheatSheetSheet = true },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("terminal_cheatsheet_sheet_button"),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, CyberGreen.copy(alpha = 0.7f))
+                ) {
+                    Text(
+                        text = "📖 Chuleta",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = CyberGreen,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
                 OutlinedButton(
                     onClick = { showGuideDialog = true },
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("terminal_guided_toggle"),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp),
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.6f))
                 ) {
@@ -1165,8 +1187,11 @@ private fun SimulatedTerminalPane(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Ver guía",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        text = "Guía",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
                         color = CyberCyan,
                         maxLines = 1,
                         softWrap = false
@@ -1288,6 +1313,16 @@ private fun SimulatedTerminalPane(
                 }
             }
         }
+    }
+
+    if (showCheatSheetSheet) {
+        TerminalCommandCheatSheetBottomSheet(
+            activeLessonId = uiState.activeLessonLab?.lessonId,
+            onInsertCommand = { cmd ->
+                commandFieldValue = TextFieldValue(cmd, TextRange(cmd.length))
+            },
+            onDismiss = { showCheatSheetSheet = false }
+        )
     }
 
     if (showGuideDialog) {
