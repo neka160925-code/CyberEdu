@@ -130,6 +130,40 @@ enum class PracticeTarget {
     METADATA_SIM
 }
 
+data class CommandVariantGuide(
+    val levelLabel: String,
+    val title: String,
+    val command: String,
+    val purpose: String
+)
+
+data class OutputLineInterpretation(
+    val outputLine: String,
+    val meaning: String
+)
+
+data class LessonDeepStudyContent(
+    /** Block 1 - Paragraph 1: Internal operation of protocol, service, headers, packets, or permissions */
+    val technicalMechanismParagraph: String,
+    /** Block 1 - Paragraph 2: Why the security risk arises and what attack/failure vector it opens */
+    val securityRiskOriginParagraph: String,
+    /** Block 2 - Numbered step-by-step client-server exchange */
+    val exchangeFlowSteps: List<String>,
+    /** Block 2 - Secure configuration indicator vs exposed configuration indicator */
+    val secureIndicator: String,
+    val exposedIndicator: String,
+    /** Block 3 - At least 2 usage variants (Basic and Advanced) */
+    val commandVariants: List<CommandVariantGuide>,
+    /** Block 3 - Realistic terminal output + line-by-line reading guide */
+    val sampleTerminalOutput: String,
+    val outputInterpretations: List<OutputLineInterpretation>,
+    /** Block 4 - Documented audit/incident case + concrete secure config + post-hardening verification command */
+    val documentedAuditCase: String,
+    val hardeningConfigSnippet: String,
+    val verificationCommand: String,
+    val verificationExpectedResult: String
+)
+
 data class CourseLesson(
     val id: String,
     val moduleId: String,
@@ -146,7 +180,8 @@ data class CourseLesson(
     val practice: LessonPractice,
     val simulatorShortcut: Pair<String, PracticeTarget>? = null,
     val quizzes: List<LessonQuizQuestion>,
-    val mentorPrompt: String
+    val mentorPrompt: String,
+    val deepStudy: LessonDeepStudyContent? = null
 )
 
 data class CourseModule(

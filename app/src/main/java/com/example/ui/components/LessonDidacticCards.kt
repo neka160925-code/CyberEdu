@@ -98,7 +98,7 @@ private data class EasierAlternativeExample(
 )
 
 // =============================================================================
-// BLOQUE 1: "💡 En Palabras Simples" + Botón "🤔 Explícamelo con otro ejemplo"
+// BLOQUE 1: "💡 En Palabras Simples y Fundamento Técnico"
 // =============================================================================
 @Composable
 fun SimpleWordsBlockCard(
@@ -106,17 +106,15 @@ fun SimpleWordsBlockCard(
     modifier: Modifier = Modifier
 ) {
     var altExampleIndex by rememberSaveable(lesson.id) { mutableIntStateOf(-1) }
-    var showFullTechnical by rememberSaveable(lesson.id) { mutableStateOf(false) }
+    var showExtraNotes by rememberSaveable(lesson.id) { mutableStateOf(false) }
 
     val easierExamples = remember(lesson.id, lesson.moduleId, lesson.title) {
         buildAlternativeExamples(lesson)
     }
-    val plainSummary = remember(lesson.explanation) {
-        extractEverydaySummary(lesson.explanation)
-    }
+    val deep = lesson.deepStudy
 
     CyberCard(
-        modifier = modifier,
+        modifier = modifier.testTag("lesson_block_1_card"),
         borderColor = CyberCyan.copy(alpha = 0.55f),
         containerColor = CyberSurface
     ) {
@@ -138,7 +136,7 @@ fun SimpleWordsBlockCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Lightbulb,
-                        contentDescription = "En palabras simples",
+                        contentDescription = "En palabras simples y fundamento técnico",
                         tint = CyberCyan,
                         modifier = Modifier.size(18.dp)
                     )
@@ -146,12 +144,12 @@ fun SimpleWordsBlockCard(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
                     Text(
-                        text = "BLOQUE 1 · IDEA PRINCIPAL",
+                        text = "BLOQUE 1 · ANALOGÍA Y FUNDAMENTO TÉCNICO",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                         color = CyberCyan
                     )
                     Text(
-                        text = "💡 En Palabras Simples",
+                        text = "💡 En Palabras Simples y Fundamento Técnico",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = CyberTextPrimary
                     )
@@ -161,7 +159,7 @@ fun SimpleWordsBlockCard(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Everyday analogy callout
+        // Everyday analogy callout (~3 lines)
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
@@ -185,11 +183,57 @@ fun SimpleWordsBlockCard(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Text(
-            text = plainSummary,
-            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
-            color = CyberTextSecondary
-        )
+        // Technical Paragraph 1: Internal architecture/protocol mechanics
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            color = CyberSurfaceElevated,
+            border = BorderStroke(1.dp, CyberBorder)
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "⚙️ Funcionamiento interno (protocolo, arquitectura y permisos)",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = CyberGreen
+                )
+                Text(
+                    text = deep?.technicalMechanismParagraph ?: lesson.explanation,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 20.sp),
+                    color = CyberTextPrimary
+                )
+            }
+        }
+
+        if (deep != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Technical Paragraph 2: Why the security risk arises
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = CyberAmberContainer.copy(alpha = 0.24f),
+                border = BorderStroke(1.dp, CyberAmber.copy(alpha = 0.5f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "⚠️ Por qué surge el riesgo de seguridad",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = CyberAmber
+                    )
+                    Text(
+                        text = deep.securityRiskOriginParagraph,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 20.sp),
+                        color = CyberTextPrimary
+                    )
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -260,11 +304,10 @@ fun SimpleWordsBlockCard(
             }
         }
 
-        // Expandable deep technical explanation (so beginners aren't overwhelmed, while full theory stays accessible)
-        if (lesson.explanation.length > plainSummary.length + 30) {
-            Spacer(modifier = Modifier.height(6.dp))
+        if (deep != null && lesson.explanation.isNotBlank()) {
+            Spacer(modifier = Modifier.height(4.dp))
             TextButton(
-                onClick = { showFullTechnical = !showFullTechnical },
+                onClick = { showExtraNotes = !showExtraNotes },
                 modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
@@ -272,25 +315,25 @@ fun SimpleWordsBlockCard(
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Icon(
-                    imageVector = if (showFullTechnical) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    imageVector = if (showExtraNotes) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = null,
                     tint = CyberCyan,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (showFullTechnical) "Ocultar explicación técnica extendida" else "Leer explicación técnica completa",
+                    text = if (showExtraNotes) "Ocultar síntesis rápida de repaso" else "Ver síntesis rápida de repaso",
                     style = MaterialTheme.typography.labelMedium,
                     color = CyberCyan
                 )
             }
-            AnimatedVisibility(visible = showFullTechnical) {
+            AnimatedVisibility(visible = showExtraNotes) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 4.dp),
                     shape = RoundedCornerShape(10.dp),
-                    color = CyberSurfaceElevated,
+                    color = CyberBackground.copy(alpha = 0.7f),
                     border = BorderStroke(1.dp, CyberBorder)
                 ) {
                     Text(
@@ -306,7 +349,7 @@ fun SimpleWordsBlockCard(
 }
 
 // =============================================================================
-// BLOQUE 2: "🗺️ Esquema Visual" ([Equipo Local] ➔ [Proceso de Red] ➔ [Destino])
+// BLOQUE 2: "🗺️ Esquema Visual y Flujo Técnico"
 // =============================================================================
 @Composable
 fun VisualFlowThreeCardsBlock(
@@ -316,10 +359,11 @@ fun VisualFlowThreeCardsBlock(
     val nodes = remember(lesson.id, lesson.moduleId, lesson.title) {
         buildThreeStageVisualFlow(lesson)
     }
+    val deep = lesson.deepStudy
     var showAsciiDiagram by rememberSaveable(lesson.id) { mutableStateOf(false) }
 
     CyberCard(
-        modifier = modifier,
+        modifier = modifier.testTag("lesson_block_2_card"),
         borderColor = CyberGreen.copy(alpha = 0.45f)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -332,7 +376,7 @@ fun VisualFlowThreeCardsBlock(
             ) {
                 Icon(
                     imageVector = Icons.Default.Hub,
-                    contentDescription = "Esquema visual",
+                    contentDescription = "Esquema visual y flujo técnico",
                     tint = CyberGreen,
                     modifier = Modifier.size(18.dp)
                 )
@@ -340,12 +384,12 @@ fun VisualFlowThreeCardsBlock(
             Spacer(modifier = Modifier.width(10.dp))
             Column {
                 Text(
-                    text = "BLOQUE 2 · FLUJO EN 3 PASOS",
+                    text = "BLOQUE 2 · ARQUITECTURA E INTERCAMBIO REAL",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                     color = CyberGreen
                 )
                 Text(
-                    text = "🗺️ Esquema Visual",
+                    text = "🗺️ Esquema Visual y Flujo Técnico",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = CyberTextPrimary
                 )
@@ -401,6 +445,102 @@ fun VisualFlowThreeCardsBlock(
             }
         }
 
+        if (deep != null && deep.exchangeFlowSteps.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Intercambio técnico paso a paso (Cliente ↔ Sistema)",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = CyberCyan
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                deep.exchangeFlowSteps.forEachIndexed { stepIdx, stepText ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = CyberSurfaceElevated,
+                        border = BorderStroke(1.dp, CyberBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(CyberCyanContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${stepIdx + 1}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = CyberCyan
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stepText,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 19.sp),
+                                color = CyberTextPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Secure vs Exposed Configuration comparison
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = CyberGreenContainer.copy(alpha = 0.25f),
+                    border = BorderStroke(1.dp, CyberGreen.copy(alpha = 0.55f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "✅ Cómo distinguir una configuración SEGURA",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = CyberGreen
+                        )
+                        Text(
+                            text = deep.secureIndicator,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
+                            color = CyberTextPrimary
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = CyberRedContainer.copy(alpha = 0.28f),
+                    border = BorderStroke(1.dp, CyberRed.copy(alpha = 0.55f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "🚨 Cómo identificar una configuración EXPUESTA",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = CyberRed
+                        )
+                        Text(
+                            text = deep.exposedIndicator,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
+                            color = CyberTextPrimary
+                        )
+                    }
+                }
+            }
+        }
+
         if (lesson.diagram.isNotBlank()) {
             Spacer(modifier = Modifier.height(8.dp))
             TextButton(
@@ -419,7 +559,7 @@ fun VisualFlowThreeCardsBlock(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (showAsciiDiagram) "Ocultar esquema técnico detallado" else "Ver esquema técnico detallado",
+                    text = if (showAsciiDiagram) "Ocultar diagrama ASCII de paquetes" else "Ver diagrama ASCII de paquetes",
                     style = MaterialTheme.typography.labelMedium,
                     color = CyberCyan
                 )
@@ -615,7 +755,7 @@ fun TouchableMiniGlossaryCard(
 }
 
 // =============================================================================
-// BLOQUE 3: "🧩 Anatomía del Comando"
+// BLOQUE 3: "🧩 Anatomía Detallada de Comandos y Lectura de Resultados"
 // =============================================================================
 @Composable
 fun LessonCommandAnatomyBlock(
@@ -633,10 +773,11 @@ fun LessonCommandAnatomyBlock(
             lesson.codeOrCommandExample.contains("import ") ||
             lesson.codeOrCommandExample.contains("print(")
     }
+    val deep = lesson.deepStudy
     var showLineByLine by rememberSaveable(lesson.id) { mutableStateOf(false) }
 
     CyberCard(
-        modifier = modifier,
+        modifier = modifier.testTag("lesson_block_3_card"),
         borderColor = CyberCyan.copy(alpha = 0.5f)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -649,7 +790,7 @@ fun LessonCommandAnatomyBlock(
             ) {
                 Icon(
                     imageVector = if (isPythonSnippet) Icons.Default.Code else Icons.Default.Terminal,
-                    contentDescription = "Anatomía del comando",
+                    contentDescription = "Anatomía detallada de comandos y lectura de resultados",
                     tint = CyberCyan,
                     modifier = Modifier.size(18.dp)
                 )
@@ -657,12 +798,12 @@ fun LessonCommandAnatomyBlock(
             Spacer(modifier = Modifier.width(10.dp))
             Column {
                 Text(
-                    text = "BLOQUE 3 · PIEZA POR PIEZA",
+                    text = "BLOQUE 3 · COMANDOS, VARIANTES Y RESULTADOS",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                     color = CyberCyan
                 )
                 Text(
-                    text = "🧩 Anatomía del Comando",
+                    text = "🧩 Anatomía Detallada de Comandos y Lectura de Resultados",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = CyberTextPrimary
                 )
@@ -674,7 +815,7 @@ fun LessonCommandAnatomyBlock(
         if (hasCliTokens) {
             CommandAnatomyBreakdown(
                 command = primaryCommand,
-                headerLabel = "Etiquetas del comando principal de esta clase"
+                headerLabel = "Desglose pieza por pieza del comando principal"
             )
             Spacer(modifier = Modifier.height(10.dp))
         }
@@ -740,21 +881,137 @@ fun LessonCommandAnatomyBlock(
                 }
             }
         }
+
+        // Usage Variants (Basic & Advanced)
+        if (deep != null && deep.commandVariants.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "⚡ Variantes de Uso (Básico y Avanzado)",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = CyberCyan
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                deep.commandVariants.forEachIndexed { vIdx, variant ->
+                    val isAdvanced = vIdx > 0 || variant.levelLabel.contains("Avanzado", ignoreCase = true)
+                    val accent = if (isAdvanced) CyberGreen else CyberCyan
+                    val container = if (isAdvanced) CyberGreenContainer else CyberCyanContainer
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = CyberSurfaceElevated,
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(11.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                StatusBadge(
+                                    text = variant.levelLabel,
+                                    accentColor = accent,
+                                    containerColor = container
+                                )
+                                Text(
+                                    text = variant.title,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = CyberTextPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                color = CyberBackground,
+                                border = BorderStroke(1.dp, CyberBorder)
+                            ) {
+                                Text(
+                                    text = "$ ${variant.command}",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = accent,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                )
+                            }
+                            Text(
+                                text = variant.purpose,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
+                                color = CyberTextSecondary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Terminal Output Reading Guide ("📄 Interpretación de Salida")
+        if (deep != null && deep.sampleTerminalOutput.isNotBlank()) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = "📄 Interpretación de Salida",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = CyberGreen
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            TerminalCodeBox(
+                title = "salida_${lesson.id}.log",
+                code = deep.sampleTerminalOutput
+            )
+            if (deep.outputInterpretations.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    deep.outputInterpretations.forEach { item ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            color = CyberBackground.copy(alpha = 0.78f),
+                            border = BorderStroke(1.dp, CyberGreen.copy(alpha = 0.35f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = item.outputLine,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = CyberCyan
+                                )
+                                Text(
+                                    text = item.meaning,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
+                                    color = CyberTextPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 // =============================================================================
-// BLOQUE 4: "🛡️ Buenas Prácticas" + Caso Real Colapsable
+// BLOQUE 4: "🛡️ Caso Real y Remediación Paso a Paso (Hardening)"
 // =============================================================================
 @Composable
 fun BestPracticesBlockCard(
     lesson: CourseLesson,
     modifier: Modifier = Modifier
 ) {
-    var showRealIncident by rememberSaveable(lesson.id) { mutableStateOf(false) }
+    val deep = lesson.deepStudy
 
     CyberCard(
-        modifier = modifier,
+        modifier = modifier.testTag("lesson_block_4_card"),
         borderColor = CyberGreen.copy(alpha = 0.55f),
         containerColor = CyberSurface
     ) {
@@ -768,7 +1025,7 @@ fun BestPracticesBlockCard(
             ) {
                 Icon(
                     imageVector = Icons.Default.Shield,
-                    contentDescription = "Buenas prácticas",
+                    contentDescription = "Caso real y remediación paso a paso",
                     tint = CyberGreen,
                     modifier = Modifier.size(18.dp)
                 )
@@ -776,19 +1033,83 @@ fun BestPracticesBlockCard(
             Spacer(modifier = Modifier.width(10.dp))
             Column {
                 Text(
-                    text = "BLOQUE 4 · PREVENCIÓN Y DEFENSA",
+                    text = "BLOQUE 4 · INCIDENTE DOCUMENTADO Y HARDENING",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                     color = CyberGreen
                 )
                 Text(
-                    text = "🛡️ Buenas Prácticas",
+                    text = "🛡️ Caso Real y Remediación Paso a Paso (Hardening)",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = CyberTextPrimary
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Documented Real-World Audit / Incident Case (always visible)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            color = CyberSurfaceElevated,
+            border = BorderStroke(1.dp, CyberAmber.copy(alpha = 0.55f))
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = CyberAmber,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = "Caso real: ${lesson.caseStudy.title}",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = CyberAmber
+                    )
+                }
+                if (deep != null && deep.documentedAuditCase.isNotBlank()) {
+                    Text(
+                        text = deep.documentedAuditCase,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 19.sp),
+                        color = CyberTextPrimary
+                    )
+                }
+                Text(
+                    text = "Escenario técnico: ${lesson.caseStudy.incidentScenario}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 19.sp),
+                    color = CyberTextSecondary
+                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    color = CyberRedContainer.copy(alpha = 0.38f),
+                    border = BorderStroke(1.dp, CyberRed.copy(alpha = 0.45f))
+                ) {
+                    Text(
+                        text = "Impacto evitado al remediar: ${lesson.caseStudy.impact}",
+                        modifier = Modifier.padding(10.dp),
+                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                        color = CyberRed
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text = "Pasos concretos de mitigación y endurecimiento",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = CyberGreen
+        )
+        Spacer(modifier = Modifier.height(8.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             lesson.caseStudy.defenseSteps.forEachIndexed { stepIdx, step ->
@@ -818,7 +1139,7 @@ fun BestPracticesBlockCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = step,
-                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 19.sp),
                             color = CyberTextPrimary,
                             modifier = Modifier.weight(1f)
                         )
@@ -827,68 +1148,59 @@ fun BestPracticesBlockCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        TextButton(
-            onClick = { showRealIncident = !showRealIncident },
-            modifier = Modifier
-                .fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .testTag("lesson_toggle_case_study_button"),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Warning,
-                contentDescription = null,
-                tint = CyberAmber,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
+        if (deep != null && deep.hardeningConfigSnippet.isNotBlank()) {
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = if (showRealIncident) "Ocultar caso real de ejemplo" else "Ver caso real: ${lesson.caseStudy.title}",
-                style = MaterialTheme.typography.labelMedium,
-                color = CyberAmber,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                text = "🔧 Configuración segura de referencia",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = CyberCyan
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            TerminalCodeBox(
+                title = "hardening_${lesson.id}.conf",
+                code = deep.hardeningConfigSnippet
             )
         }
 
-        AnimatedVisibility(visible = showRealIncident) {
+        if (deep != null && deep.verificationCommand.isNotBlank()) {
+            Spacer(modifier = Modifier.height(12.dp))
             Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                color = CyberSurfaceElevated,
-                border = BorderStroke(1.dp, CyberAmber.copy(alpha = 0.45f))
+                color = CyberGreenContainer.copy(alpha = 0.22f),
+                border = BorderStroke(1.dp, CyberGreen.copy(alpha = 0.65f))
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = lesson.caseStudy.title,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = CyberTextPrimary
-                    )
-                    Text(
-                        text = "Escenario: ${lesson.caseStudy.incidentScenario}",
-                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
-                        color = CyberTextSecondary
+                        text = "✅ Comando de verificación posterior al hardening",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = CyberGreen
                     )
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(8.dp),
-                        color = CyberRedContainer.copy(alpha = 0.4f),
-                        border = BorderStroke(1.dp, CyberRed.copy(alpha = 0.45f))
+                        color = CyberBackground,
+                        border = BorderStroke(1.dp, CyberGreen.copy(alpha = 0.45f))
                     ) {
                         Text(
-                            text = "Impacto evitado al aplicar estas buenas prácticas: ${lesson.caseStudy.impact}",
-                            modifier = Modifier.padding(10.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = CyberRed
+                            text = "$ ${deep.verificationCommand}",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = CyberGreen,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                         )
                     }
+                    Text(
+                        text = "Qué debes confirmar: ${deep.verificationExpectedResult}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
+                        color = CyberTextPrimary
+                    )
                 }
             }
         }
